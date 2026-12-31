@@ -15,15 +15,15 @@ concurrency:
 
 jobs:
   game:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
       - name: Verify the offline bundle and exercise both input modes
         run: |
           if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
@@ -37,14 +37,14 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Build for iPhone and play the bundled game in Simulator
         run: |
           if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
           scripts/check-ios.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: Ball8-Simulator

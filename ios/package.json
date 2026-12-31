@@ -20,12 +20,12 @@
     "three": "0.186.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.62.1",
     "@types/node": "22.20.8",
     "@types/three": "0.185.0",
     "prettier": "3.6.2",
     "tsx": "4.20.6",
     "typescript": "5.9.3",
-    "xcode": "3.0.1"
+    "xcode": "4.0.0"
   }
 }

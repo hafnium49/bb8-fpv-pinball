@@ -15,14 +15,23 @@ xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=
 app="$PWD/DerivedData/Build/Products/Release-iphoneos/Ball8.app"
 cmp "$app/Game/index.html" Ball8/Game/index.html
 plutil -lint "$app/PrivacyInfo.xcprivacy" "$app/Info.plist"
-plutil -extract NSMotionUsageDescription raw "$app/Info.plist" >/dev/null
-plutil -extract UISupportedInterfaceOrientations json "$app/Info.plist" | python3 -c '
-import json, sys
-assert {"UIInterfaceOrientation" + o for o in ("Portrait", "LandscapeLeft", "LandscapeRight")} <= set(json.load(sys.stdin))
-'
+python3 - "$app/Info.plist" <<'CHECK_PLIST'
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as source:
+    info = plistlib.load(source)
+orientations = info.get("UISupportedInterfaceOrientations~iphone", info.get("UISupportedInterfaceOrientations"))
+expected = {"UIInterfaceOrientation" + o for o in ("Portrait", "LandscapeLeft", "LandscapeRight")}
+if not isinstance(orientations, list) or not expected.issubset(orientations):
+    sys.exit(f"Expected portrait and both landscape orientations, found {orientations!r}")
+if not info.get("NSMotionUsageDescription", "").strip():
+    sys.exit("Missing motion usage description")
+print("Verified motion usage description and iPhone orientations", orientations)
+CHECK_PLIST
 xcodebuild "${common[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' build
 simapp="$PWD/DerivedData/Build/Products/Debug-iphonesimulator/Ball8.app"
-bundle="$(plutil -extract CFBundleIdentifier raw "$simapp/Info.plist")"
+bundle="$(plutil -extract CFBundleIdentifier raw -o - "$simapp/Info.plist")"
 ditto -c -k --keepParent "$simapp" "$out/Ball8-Simulator.zip"
 
 # Prefer a booted device. Otherwise select a recent installed iPhone runtime.
