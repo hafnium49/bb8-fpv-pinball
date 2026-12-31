@@ -68,11 +68,11 @@ class TestFlight(unittest.TestCase):
                 self.assertEqual(opts["destination"], "upload")
                 self.assertEqual(opts["signingStyle"], "automatic")
                 self.assertIs(opts["testFlightInternalTestingOnly"], True)
-                self.assertIs(opts["manageAppVersionAndBuildNumber"], True)
+                self.assertIs(opts["manageAppVersionAndBuildNumber"], False)
                 return subprocess.CompletedProcess(cmd, code, stdout=b"private diagnostics")
 
             with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, RUNNER_TEMP=tmp, **EVENT), \
-                    patch.object(subprocess, "check_output", side_effect=[SHA, SHA]), \
+                    patch.object(subprocess, "check_output", side_effect=[SHA, SHA, SHA, SHA]), patch.object(tf, "apple", return_value="ok"), \
                     patch.object(subprocess, "run", side_effect=fake_export) as export:
                 if code:
                     with self.assertRaises(SystemExit) as err:
@@ -82,6 +82,13 @@ class TestFlight(unittest.TestCase):
                     tf.upload(VALUE)
                 export.assert_called_once()
                 self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_retry_does_not_reupload_an_existing_build(self):
+        with patch.dict(os.environ, EVENT), patch.object(tf, "current_commit"), \
+                patch.object(tf, "apple", side_effect=["resume", "ok"]) as apple, patch.object(tf, "export") as export:
+            tf.upload(VALUE)
+            self.assertEqual([c.args[0] for c in apple.call_args_list], ["prepare", "finish"])
+            export.assert_not_called()
 
     def test_unprotected_environments_rejected(self):
         for env, rules in [({**PROTECTED, "protection_rules": []}, RULES),
@@ -111,3 +118,20 @@ class TestFlight(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     setup.setup(path)
                 gh.assert_called_once()
+
+    def test_queue_only_the_green_commit_and_do_not_duplicate_the_tag(self):
+        head = {"object": {"sha": SHA}}
+        runs = {"workflow_runs": [{"path": ".github/workflows/" + name, "head_sha": SHA,
+                                   "conclusion": "success"} for name in ("ci.yml", "ios.yml")]}
+        tag = {"ref": "refs/tags/" + tf.TAG + SHA, "sha": SHA}
+        with patch.object(setup, "verify"), patch.object(setup, "gh", return_value=json.dumps([{"name": tf.SECRET}])):
+            with patch.object(setup, "api", side_effect=[head, runs, [], {}]) as api:
+                setup.request_build()
+                api.assert_called_with(f"repos/{tf.REPO}/git/refs", "POST", tag)
+            with patch.object(setup, "api", side_effect=[head, runs, [tag]]) as api:
+                setup.request_build()
+                self.assertEqual(api.call_count, 3)
+            runs["workflow_runs"][0]["conclusion"] = "failure"
+            with patch.object(setup, "api", side_effect=[head, runs]) as api, self.assertRaises(SystemExit):
+                setup.request_build()
+            self.assertEqual(api.call_count, 2)

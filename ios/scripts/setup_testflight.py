@@ -71,10 +71,34 @@ def setup(path):
     print(f"Stored {SECRET} in {REPO} / {ENVIRONMENT}. No build or upload requested.")
 
 
+def request_build():
+    """Create only the lightweight release tag. GitHub still requires owner review."""
+    verify()
+    names = gh("secret", "list", "--repo", REPO, "--env", ENVIRONMENT, "--json", "name")
+    require(any(item["name"] == SECRET for item in json.loads(names)), "Missing the protected Apple key.")
+    repo = f"repos/{REPO}"
+    sha = api(f"{repo}/git/ref/heads/ios/be-the-ball-8")["object"]["sha"]
+    runs = api(f"{repo}/actions/runs?head_sha={sha}&event=push&branch=ios%2Fbe-the-ball-8")["workflow_runs"]
+    for workflow in ("ios.yml", "ci.yml"):
+        run = next((r for r in runs if r["path"] == ".github/workflows/" + workflow), None)
+        require(run and run["head_sha"] == sha and run["conclusion"] == "success",
+                "Wait for the current branch checks to pass before requesting the internal build.")
+    ref = "refs/tags/" + TAG + sha
+    tags = api(f"{repo}/git/matching-refs/tags/{TAG}{sha}")
+    if not any(t["ref"] == ref for t in tags):
+        api(f"{repo}/git/refs", "POST", {"ref": ref, "sha": sha})
+    print(f"Review the internal iPhone build for {sha[:12]} at https://github.com/{REPO}/actions")
+    print("Only approve the expected commit for the Apple Account Holder.")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["check"]:
         verify()
-    elif len(sys.argv) == 3 and sys.argv[1] == "setup":
+    elif sys.argv[1:] == ["request"]:
+        request_build()
+    elif len(sys.argv) == 3 and sys.argv[1] in ("setup", "setup-and-request"):
         setup(Path(sys.argv[2]).expanduser())
+        if sys.argv[1] == "setup-and-request":
+            request_build()
     else:
-        raise SystemExit("Use check, or setup followed by the path to the Apple team .p8 file.")
+        raise SystemExit("Use check, request, or setup[-and-request] followed by the Apple team key path.")

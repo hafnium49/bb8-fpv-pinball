@@ -37,6 +37,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - name: Simulate Apple processing and Account Holder delivery
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          node --test scripts/apple.test.mjs
       - name: Verify the offline bundle and exercise both input modes
         run: |
           if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
@@ -69,7 +73,7 @@ jobs:
             **/artifacts/ios/result.txt
 
   internal:
-    name: Sign and upload to internal TestFlight
+    name: Register App ID and deliver internal TestFlight to Apple Account Holder only
     if: >-
       github.repository == 'hafnium49/bb8-fpv-pinball' &&
       github.event_name == 'push' && github.event.created &&
@@ -80,15 +84,24 @@ jobs:
       group: ball8-internal
       cancel-in-progress: false
     runs-on: macos-26
-    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Identify this run for safe retries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          echo "BALL8_RUN_CREATED=$created" >> "$GITHUB_ENV"
       - name: Rebuild the reviewed archive on a fresh runner
         run: ios/scripts/check-ios.sh --archive-only
-      - name: Cloud sign and upload the internal-only build
+      - name: Verify Apple records, sign, upload and confirm the owner group
         env:
           BALL8_APPLE_SIGNING: ${{ secrets.BALL8_APPLE_SIGNING }}
         run: python3 ios/scripts/testflight.py upload-internal

@@ -13,7 +13,7 @@ plutil -lint Ball8/PrivacyInfo.xcprivacy Ball8.xcodeproj/project.pbxproj
 common=(-project Ball8.xcodeproj -scheme Ball8 -derivedDataPath "$PWD/DerivedData")
 archive="$out/Ball8.xcarchive"
 xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=iOS' \
-  -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+  -archivePath "$archive" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" CODE_SIGNING_ALLOWED=NO archive
 app="$archive/Products/Applications/Ball8.app"
 python3 scripts/testflight.py check
 plutil -lint "$app/PrivacyInfo.xcprivacy" "$app/Info.plist"

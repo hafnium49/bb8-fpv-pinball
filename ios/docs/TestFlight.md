@@ -2,33 +2,37 @@
 
 The Mac runs in GitHub Actions. The iPhone needs iOS 17 or later and [TestFlight](https://apps.apple.com/app/testflight/id899247664). An ordinary build validates the device archive and runs the game in Simulator. The Simulator ZIP cannot be installed on an iPhone.
 
-## One-time Apple setup
+## First internal build
 
-1. In [App Store Connect](https://appstoreconnect.apple.com/), the Account Holder reviews any pending agreements. Go to **Users and Access → Integrations → App Store Connect API** and request access if needed. [Apple's API instructions](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
-2. Reuse or [register the explicit App ID](https://developer.apple.com/account/resources/identifiers/list) `com.hafnium49.ball8`. No optional capabilities are needed. In [Apps](https://appstoreconnect.apple.com/apps), reuse the matching record or choose **+ → New App**. Select iOS, **Be the Ball 8**, English (U.S.), that bundle ID and SKU `BALL8-001`. If the ID or name is taken, resolve it before signing. [Apple's app record guide](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app)
-3. Use a dedicated **team** API key with permission to upload and use Apple cloud-managed distribution signing. Team keys can affect every app on the team. Choose the least privileged role that has the required access. Save Apple's one-time `.p8` download privately, outside the checkout. Keep it and sign-in codes out of chat, git, logs and issues. Note the issuer ID in Integrations and the [team ID](https://developer.apple.com/help/glossary/team-id/) in Membership details.
+The workflow registers the App ID, checks who can receive the build, signs it, waits for Apple processing and assigns the build to an internal group containing just the Apple Account Holder. TestFlight may email the Account Holder an invitation. Nothing here submits an app for sale.
 
-## Connect the Apple key to GitHub once
+1. The Account Holder handles any Apple terms and requests [App Store Connect API access](https://appstoreconnect.apple.com/access/integrations/api) if needed. Use a dedicated team key that can read the Account Holder, manage identifiers, use cloud-managed Apple distribution signing, upload builds and manage internal TestFlight. Team keys cover all apps on that team. Keep the one-time `.p8` download outside git and chat. [Apple's API instructions](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+2. Connect that key once using the helper below. Review the commit and the **ball8-testflight** deployment at [GitHub Actions](https://github.com/hafnium49/bb8-fpv-pinball/actions). Approving authorizes the Apple operations above.
+3. If the app record already exists, the build proceeds automatically. Otherwise the workflow registers the explicit identifier and waits up to 20 minutes for [Apps → + → New App](https://appstoreconnect.apple.com/apps). Use **iOS**, **Be the Ball 8**, **English (U.S.)**, bundle ID `com.hafnium49.ball8` and SKU `BALL8-001`. Apple [requires the website for new app records](https://developer.apple.com/documentation/appstoreconnectapi/apps). If the wait expires, rerun the same job after the record appears.
+4. Once the build is available in TestFlight, accept the invitation on your iPhone and tap **Install**.
 
-Use either method below. Neither starts a build. The secret belongs **only** in the protected `ball8-testflight` environment. Never store it at repository or organization scope.
+## Connect once and request the build
 
-**With a computer** you can run this from the iOS project folder on Windows, macOS or Linux with Python 3.9+ and [GitHub CLI](https://cli.github.com/) signed in as `hafnium49`. On Windows, use `py` if needed.
+From the iOS folder on Windows, Linux or macOS, with Python 3.9+ and [GitHub CLI](https://cli.github.com/) signed in as `hafnium49`, run this command. Windows can use `py` instead of `python3`.
 
 ```sh
-python3 scripts/setup_testflight.py setup "/path/to/AuthKey_XXXXXXXXXX.p8"
+python3 scripts/setup_testflight.py setup-and-request "/path/to/AuthKey_XXXXXXXXXX.p8"
 ```
 
-The helper reads the key ID from the filename and prompts for the team and issuer IDs. It creates a new environment if missing, verifies its restrictions and sends the secret through standard input to GitHub CLI for encryption. It leaves existing rules and secrets intact.
+The helper reads the key ID from the filename, prompts for the [team ID](https://developer.apple.com/help/glossary/team-id/) and issuer UUID, creates the restricted environment if missing, and pipes the key privately to GitHub CLI for encryption. It leaves existing rules and secrets intact. Use `setup` instead of `setup-and-request` to connect without requesting a build. Once connected, `python3 scripts/setup_testflight.py request` queues a new tested commit without needing the key again.
 
-**With only a browser** open [repository environments](https://github.com/hafnium49/bb8-fpv-pinball/settings/environments), create `ball8-testflight`, add `hafnium49` as the sole required reviewer and allow only the tag pattern `ball8-internal-*` under selected branches and tags. Keep self-review available for a solo owner. Save the rules before adding the environment secret `BALL8_APPLE_SIGNING`. Its first line consists of the team ID, key ID and issuer UUID separated by spaces. On the next line paste the complete contents of the team key file, including its BEGIN and END lines.
+<details>
+<summary>Phone-only setup in GitHub</summary>
 
-## Request an internal build
+In [repository environments](https://github.com/hafnium49/bb8-fpv-pinball/settings/environments), create `ball8-testflight`, add `hafnium49` as sole required reviewer and allow only the tag pattern `ball8-internal-*` under selected branches and tags. Keep self-review available for a solo owner. Save the restrictions before adding the environment secret `BALL8_APPLE_SIGNING`. Its first line contains the team ID, key ID and issuer UUID separated by spaces. On the next line paste the complete team key contents with BEGIN and END lines. Keep the secret exclusively within this protected environment. A maintainer can then queue the reviewed commit by tag.
 
-Only when an internal upload is authorized, the maintainer can push one lightweight tag named `ball8-internal-<full commit SHA>` at the current tip of `ios/be-the-ball-8`. This works while the code is on a separate branch. Each new tag runs both checks again. Branch pushes, pull requests and manual workflow runs cannot upload. The workflow checks the environment rules and waits for the owner's approval. Verify the commit and workflow before approving the **ball8-testflight** deployment in GitHub Actions.
+</details>
 
-A fresh macOS runner builds the archive. Only the last step receives Apple credentials. Xcode handles signing, provisioning, the build number and the [internal-only upload](https://developer.apple.com/videos/play/wwdc2021/10204/). The job keeps export logs and the key out of public artifacts. If an upload fails, check Apple processing status before retrying. Revoke unused keys in App Store Connect.
+## Release and retry behavior
 
-Once Apple finishes processing, open the app's **TestFlight** tab. Set up an internal group for your own App Store Connect account and select the build. Enable automatic distribution if you want that group to receive future uploads. Check group membership before any upload if automatic distribution is already on. Accept your invitation in TestFlight on the iPhone and tap **Install**. Internal-only builds cannot go to external testing or the App Store. [Apple's internal tester guide](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
+A request checks both branch workflows and queues the current `ios/be-the-ball-8` commit with a lightweight tag named `ball8-internal-<full commit SHA>`. Only a newly created matching tag runs the protected job. Branch pushes, pull requests and manual workflow runs cannot upload.
+
+The fresh macOS runner assigns the GitHub run number to the archive and uses Apple credentials only in the final step. A rerun matches the app, marketing version, iOS platform, run number and upload date to resume without duplicating the upload. The workflow waits up to 30 minutes for processing. It requires a valid, unexpired, internal-only build with the expected encryption declaration. It checks existing automatic distribution groups before upload and verifies owner membership before assigning the build. It never enables a public link. [Apple's internal tester guide](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
 
 ## Optional local export on a Mac
 
