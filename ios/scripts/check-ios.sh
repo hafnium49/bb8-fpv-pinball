@@ -8,11 +8,13 @@ if ! command -v xcodebuild >/dev/null; then
 fi
 out="$PWD/artifacts/ios"
 mkdir -p "$out"
-xcodebuild -version
+scripts/check-xcode.sh
 plutil -lint Ball8/PrivacyInfo.xcprivacy Ball8.xcodeproj/project.pbxproj
 common=(-project Ball8.xcodeproj -scheme Ball8 -derivedDataPath "$PWD/DerivedData")
-xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
-app="$PWD/DerivedData/Build/Products/Release-iphoneos/Ball8.app"
+archive="$out/Ball8.xcarchive"
+xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=iOS' \
+  -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+app="$archive/Products/Applications/Ball8.app"
 cmp "$app/Game/index.html" Ball8/Game/index.html
 plutil -lint "$app/PrivacyInfo.xcprivacy" "$app/Info.plist"
 python3 - "$app/Info.plist" <<'CHECK_PLIST'
@@ -27,6 +29,9 @@ if not isinstance(orientations, list) or not expected.issubset(orientations):
     sys.exit(f"Expected portrait and both landscape orientations, found {orientations!r}")
 if not info.get("NSMotionUsageDescription", "").strip():
     sys.exit("Missing motion usage description")
+if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"] or int(info["DTPlatformVersion"].split(".")[0]) < 26:
+    sys.exit("Expected a device archive built with the iOS 26 SDK or newer")
+print("Verified iPhone archive", info["DTSDKName"], info["CFBundleIdentifier"])
 print("Verified motion usage description and iPhone orientations", orientations)
 CHECK_PLIST
 xcodebuild "${common[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' build

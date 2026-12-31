@@ -34,7 +34,7 @@ jobs:
           git diff --exit-code --stat -- Ball8/Game/index.html NOTICES.txt
 
   iphone:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
