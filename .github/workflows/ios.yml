@@ -1,0 +1,56 @@
+name: Ball8 iPhone
+
+on:
+  push:
+    branches: [main, "ios/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ball8-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the offline bundle and exercise both input modes
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          npm ci
+          npx playwright install --with-deps chromium
+          export CHROMIUM="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          npm run verify
+          git diff --exit-code --stat -- Ball8/Game/index.html NOTICES.txt
+
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build for iPhone and play the bundled game in Simulator
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          scripts/check-ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ball8-Simulator
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            **/artifacts/ios/Ball8-Simulator.zip
+            **/artifacts/ios/simulator.png
+            **/artifacts/ios/result.txt

@@ -1,0 +1,137 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Table } from '../src/table.js';
+import xcode from 'xcode';
+import fs from 'node:fs';
+
+test('iPhone mode uses the full game and the two decks have paired flippers', async (t) => {
+  const table = await Table.create();
+  const s = table.sim;
+  t.after(() => s.dispose());
+  table.start();
+  assert.equal(s.flipperBodies.length, 4);
+  assert.equal(s.balls, 3);
+  const original = s.flipperAngles.slice();
+  s.launch(0.5);
+  table.flip(0, true);
+  table.flip(0, false);
+  table.update(0.04);
+  assert.notEqual(s.flipperAngles[0], original[0]);
+  assert.notEqual(s.flipperAngles[2], original[2]);
+  assert.equal(s.flipperAngles[1], original[1]);
+  table.flip(1, true);
+  table.update(0.04);
+  assert.notEqual(s.flipperAngles[3], original[3]);
+  table.release();
+  table.update(0.08);
+  assert.deepEqual(s.flipperAngles, original);
+});
+test('A three-ball run uses physics scores, preserves pause and resets cleanly', async (t) => {
+  const table = await Table.create();
+  const s = table.sim;
+  t.after(() => s.dispose());
+  table.start();
+  for (const power of [0, 0.6, 1]) {
+    assert.equal(s.phase, 'ready');
+    s.launch(power);
+    table.update(0.06);
+    s.paused = true;
+    const p = s.position;
+    table.update(0.07);
+    assert.deepEqual(s.position, p);
+    s.paused = false;
+    for (let i = 0; i < 1800 && (s.phase === 'playing' || s.phase === 'draining'); i++)
+      table.update(1 / 60);
+  }
+  assert.equal(s.phase, 'over');
+  assert.equal(s.balls, 0);
+  assert.equal(s.events.filter((e) => e.type === 'drain').length, 3);
+  assert.ok(s.score > 0);
+  assert.equal(
+    s.score,
+    s.events.reduce((points, e) => points + (e.points || 0), 0),
+  );
+  table.start();
+  assert.equal(s.balls, 3);
+  assert.equal(s.score, 0);
+  assert.equal(s.events.length, 0);
+});
+test('Motion calibration discards roll, wraps yaw, limits pitch and ignores stopped streams', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const sensor = new Motion(
+    () => {},
+    () => {},
+    { gain: 100, reduce: true },
+  );
+  sensor.input(3.13, 0.1, 0);
+  assert.equal(sensor.center(), true);
+  sensor.input(-3.13, 0.9, 0);
+  assert.ok(sensor.yaw > 0 && sensor.yaw < 0.03);
+  assert.ok(Math.abs(sensor.pitch - (7 * Math.PI) / 180) < 1e-8);
+  sensor.stop();
+  sensor.input(0.8, 0.6, 0);
+  assert.equal(sensor.center(), false);
+});
+test('Xcode project names the correct target, source, build settings and bundled resources', () => {
+  const project = xcode.project('Ball8.xcodeproj/project.pbxproj').parseSync();
+  const target = project.getFirstTarget().firstTarget;
+  assert.equal(target.name, 'Ball8');
+  const objs = project.hash.project.objects;
+  const files = Object.values(objs.PBXFileReference)
+    .filter((x) => x.sourceTree !== 'BUILT_PRODUCTS_DIR')
+    .map((x) => x.path);
+  for (const path of [
+    'Assets.xcassets',
+    'Game',
+    'App.xcconfig',
+    'Ball8App.swift',
+    'PrivacyInfo.xcprivacy',
+  ]) {
+    assert.ok(files.includes(path) && fs.existsSync('Ball8/' + path));
+  }
+  assert.ok(fs.statSync('Ball8/Game/index.html').size > 100000);
+  assert.equal(Object.values(objs.PBXResourcesBuildPhase)[0].files.length, 3);
+});
+
+test('Gyro motion ignores an initial vertical sightline and stabilizes yaw near the pole', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  let message = '';
+  const sensor = new Motion(
+    () => {},
+    (text) => {
+      message = text;
+    },
+    { reduce: false, gain: 100 },
+  );
+  sensor.input(0, Math.PI / 2, 0);
+  assert.match(message, /Tilt/);
+  assert.equal(sensor.center(), false);
+  sensor.input(0.4, 0, 0);
+  assert.equal(sensor.center(), true);
+  sensor.input(0.6, 0, 0);
+  const yaw = sensor.yaw;
+  sensor.input(-2.9, Math.PI / 2, 0);
+  assert.equal(sensor.yaw, yaw);
+  assert.ok(Math.abs(sensor.pitch - (22 * Math.PI) / 180) < 1e-8);
+  sensor.stop();
+});
+test('A phone rotated about its optical axis keeps the calibrated view', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const sensor = new Motion(
+    () => {},
+    () => assert.fail('Unexpected gyro error'),
+    { reduce: false, gain: 85 },
+  );
+  sensor.browser({ alpha: 0, beta: 90, gamma: 0 });
+  assert.equal(sensor.center(), true);
+  // Both landscape grips point the back of the phone in the same direction.
+  for (const side of [-1, 1]) {
+    sensor.browser({ alpha: side * 90, beta: 0, gamma: -side * 90 });
+    assert.ok(Math.abs(sensor.yaw) < 1e-8);
+    assert.ok(Math.abs(sensor.pitch) < 1e-8);
+  }
+  sensor.stop();
+});
