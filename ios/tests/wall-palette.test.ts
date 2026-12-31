@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WALL_BASE_COLOR, WALL_BASE_CSS, tunnelWallMaterial } from '../src/render/wall-palette';
-import { marketColors, nightMarketInlayAtlas, nightMarketSky } from '../src/render/night-market-art';
+import { combineMarketArtwork, marketColors, nightMarketInlayAtlas, nightMarketSky } from '../src/render/night-market-art';
 
 function fakeCanvas() {
  const fills:{color:string;rect:number[]}[]=[],stops:{offset:number;color:string}[]=[];
@@ -60,4 +60,32 @@ test('under-deck wall faces and soffit retain dedicated inlay coverage',()=>{
  assert.match(source,/length \/ pieces \* \.96, \.035, \.02, this\.enamel/);
  // This request does not recolor the ramp riding surface, floor or sign recesses.
  assert.match(source,/color: 0x18273f, metalness/);
+});
+
+
+test('phone artwork fills both texture halves at the source resolution', () => {
+  const draws: unknown[][] = [];
+  const surface = {
+    width: 0, height: 0,
+    getContext: () => ({ drawImage: (...args: unknown[]) => draws.push(args) }),
+  };
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => surface },
+  });
+  try {
+    for (const size of [1024, 512]) {
+      const signs = { width: size, height: size } as HTMLCanvasElement;
+      const walls = { width: size, height: size } as HTMLCanvasElement;
+      const map = combineMarketArtwork(signs, walls);
+      assert.equal(map.image.width, size * 2);
+      assert.equal(map.image.height, size);
+      assert.deepEqual(draws.splice(0), [[signs, 0, 0, size, size], [walls, size, 0, size, size]]);
+      map.dispose();
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });

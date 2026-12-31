@@ -5,6 +5,16 @@ const ink=['#ff4599','#2ef5dc','#ffc15a','#9082ff','#64c5ff','#d8fb81'];
 const shops=['PALM','MOON','ORBIT','LOTUS','SODA','WAVE','JADE','MANGO','COMET','PEARL','TIGER','NOVA','RUBY','LUNA','GLOW','CORAL'];
 function texture(canvas:HTMLCanvasElement){const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;return map;}
 function canvas(w:number,h:number){const image=document.createElement('canvas');image.width=w;image.height=h;return image;}
+/** The mesh UVs sample the left and right halves of this texture. */
+export function combineMarketArtwork(signs: HTMLCanvasElement, walls: HTMLCanvasElement) {
+  const { width, height } = signs;
+  const image = canvas(width * 2, height);
+  const context = image.getContext('2d')!;
+  context.drawImage(signs, 0, 0, width, height);
+  context.drawImage(walls, width, 0, width, height);
+  return texture(image);
+}
+
 /** Original procedural sign art. No external photographs, trademarks, or font downloads. */
 export function nightMarketAtlas(){
  const image=canvas(1024,1024),c=image.getContext('2d')!;

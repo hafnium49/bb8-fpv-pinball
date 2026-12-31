@@ -273,7 +273,16 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
                   if(find('#sheetTitle')?.textContent!=='PAUSED') return 'pause failed';
                   find('[data-act=continue]').click();
                   await wait(200);
-                  return find('dialog').open ? 'resume failed' : 'PASS';
+                  if(find('dialog').open) return 'resume failed';
+                  // Exercise restart, then leave Simulator on a stable launch-lane frame.
+                  find('#table [data-act=pause]').click();
+                  find('dialog [data-act=quit]').click();
+                  find('dialog [data-act=home]').click();
+                  find('#home [data-act=start]').click();
+                  await wait(1000);
+                  if(find('#score').textContent!=='000,000' || find('#count').textContent!=='1')
+                    return 'restart failed';
+                  return find('#launch').getBoundingClientRect().width > 0 ? 'PASS' : 'missing launcher';
                   """, arguments: [:], in: nil, contentWorld: .page)
                 let report = value as? String ?? "Missing test result"
                 result = self.receivedPreferences ? report : "Settings did not reach the native bridge"

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WALL_BASE_COLOR } from './wall-palette';
 import { batchStaticMeshes, releaseStaticBuildInputs } from './static-batch';
 import { bridgePendantFits, signClearsRouteEyes, tubeClearsRouteEyes, type Point3 } from './night-market-clearance';
-import { atlasFace, marketColors, nightMarketAtlas, nightMarketInlayAtlas } from './night-market-art';
+import { atlasFace, combineMarketArtwork, marketColors, nightMarketAtlas, nightMarketInlayAtlas } from './night-market-art';
 import { marketFronts, marketGlow, simplifyLightPath, tunnelVaultFits, type MarketFront } from './night-market-layout';
 import { courseRamps, courseTunnels, courseRails, deckRails, fieldOutline, deckOutline, deckHeight, pathFrame, polygonData, type CoursePath, type CourseSegment } from '../physics/reference-course';
 import { rails } from '../physics/table';
@@ -130,11 +130,10 @@ export class NightMarket {
     });
   }
   private consolidateArtwork() {
-    const canvas = document.createElement('canvas'); canvas.width = 4096; canvas.height = 2048;
-    const context = canvas.getContext('2d')!;
-    context.drawImage(this.atlas.map!.image as HTMLCanvasElement, 0, 0);
-    context.drawImage(this.inlay.map!.image as HTMLCanvasElement, 2048, 0);
-    const map = this.keep(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const map = this.keep(combineMarketArtwork(
+      this.atlas.map!.image as HTMLCanvasElement,
+      this.inlay.map!.image as HTMLCanvasElement,
+    ));
     map.name = 'Combined original shop and ceramic atlas';
     const material = this.keep(new THREE.MeshPhysicalMaterial({ map, emissiveMap: map, emissive: 0xffffff,
       emissiveIntensity: .62, metalness: .35, roughness: .24, clearcoat: 1, clearcoatRoughness: .12, side: THREE.DoubleSide }));
@@ -144,8 +143,7 @@ export class NightMarket {
       for (let i = 0; i < uv.count; i++) uv.setX(i, offset + uv.getX(i) * .5);
       object.geometry = g; object.material = material;
     });
-    // Only the combined atlas is needed after the static conversion. Release
-    // both 2048² source canvases instead of retaining a second 32 MiB copy.
+    // Only the combined atlas is needed after the static conversion.
     for (const original of [this.atlas,this.inlay]) {
       const source=original.map!;
       const image=source.image as HTMLCanvasElement;
