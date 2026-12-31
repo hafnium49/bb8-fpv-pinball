@@ -13,3 +13,5 @@ output/
 *.p8
 *.mobileprovision
 artifacts/
+
+__pycache__/

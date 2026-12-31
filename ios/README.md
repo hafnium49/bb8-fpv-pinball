@@ -15,9 +15,13 @@ A first-person pinball game for iOS 17 and later. Play the Night Market table in
 
 For a desktop check, open the HTML in a WebGL 2 browser with JavaScript enabled. Use Space to charge and release, A and D or the arrow keys to flip, and Escape to pause. Some file viewers block scripts. Gyro look in a browser requires device orientation support and a secure context.
 
+## Test on iPhone without a Mac
+
+GitHub Actions builds the iPhone archive on macOS and plays the bundled game in Simulator. [Set up internal TestFlight](docs/TestFlight.md) for installation on an iPhone. Only a separately approved, commit-specific internal build can use the protected Apple signing secret.
+
 ## Open in Xcode
 
-Open `Ball8.xcodeproj` with Xcode 16 or later. Select the **Ball8** scheme and an iPhone simulator. The Xcode target includes the ready-to-run game, fonts, icon, notices and privacy manifest. No Node installation is required to run this bundle. A real iPhone requires a development team and an available bundle identifier in Signing & Capabilities. The project defaults to `com.hafnium49.ball8`.
+Open `Ball8.xcodeproj` with Xcode 26 or later. Select the **Ball8** scheme and an iPhone simulator. The Xcode target includes the ready-to-run game, fonts, icon, notices and privacy manifest. No Node installation is required to run this bundle. A real iPhone requires a development team and an available bundle identifier in Signing & Capabilities. The project defaults to `com.hafnium49.ball8`.
 
 The simulator can exercise Follow ball, input and scorekeeping. Use a physical iPhone for motion direction, vibration strength, performance, low power and comfort checks. See [TestFlight preparation](docs/TestFlight.md) for signed export.
 
@@ -46,4 +50,4 @@ npm run verify
 - `npm run verify` includes those three commands and Chromium checks of multitouch, browser motion, simulated native messages, interruption, rotations, the three-ball lifecycle, storage and offline play. The replay skips GPU drawing during fast-forward only.
 - `npm run design` also captures the game, renders the app icon and regenerates the [overview](design/Be-the-Ball-8.png) and design PDF. Captures use simulated phone insets and a controlled frame clock.
 - On macOS, `scripts/check-ios.sh` builds a device Release without signing and a Debug app for Simulator. It installs the latter in an available iPhone simulator, opens the bundled file, verifies native settings messages, launches a ball, flips, pauses, resumes and starts a fresh game for the launch-lane screenshot. This changes the game state on that simulator. The test driver is compiled only in simulator Debug builds and requires a test launch argument.
-- [GitHub Actions](../.github/workflows/ios.yml) runs independent Linux and macOS checks. The macOS job produces a simulator ZIP, screenshot and test report. The workflow has read-only repository permissions and no distribution credentials.
+- [GitHub Actions](../.github/workflows/ios.yml) runs independent Linux and macOS checks. The macOS job produces a simulator ZIP, screenshot and test report. The regular jobs have read-only repository permissions and no distribution credentials. The separate internal TestFlight job is skipped for branch builds and pull requests.

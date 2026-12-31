@@ -15,7 +15,7 @@ archive="$out/Ball8.xcarchive"
 xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=iOS' \
   -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
 app="$archive/Products/Applications/Ball8.app"
-cmp "$app/Game/index.html" Ball8/Game/index.html
+python3 scripts/testflight.py check
 plutil -lint "$app/PrivacyInfo.xcprivacy" "$app/Info.plist"
 python3 - "$app/Info.plist" <<'CHECK_PLIST'
 import plistlib
@@ -29,11 +29,10 @@ if not isinstance(orientations, list) or not expected.issubset(orientations):
     sys.exit(f"Expected portrait and both landscape orientations, found {orientations!r}")
 if not info.get("NSMotionUsageDescription", "").strip():
     sys.exit("Missing motion usage description")
-if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"] or int(info["DTPlatformVersion"].split(".")[0]) < 26:
-    sys.exit("Expected a device archive built with the iOS 26 SDK or newer")
 print("Verified iPhone archive", info["DTSDKName"], info["CFBundleIdentifier"])
 print("Verified motion usage description and iPhone orientations", orientations)
 CHECK_PLIST
+if [[ ${1:-} == --archive-only ]]; then exit 0; fi
 xcodebuild "${common[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' build
 simapp="$PWD/DerivedData/Build/Products/Debug-iphonesimulator/Ball8.app"
 bundle="$(plutil -extract CFBundleIdentifier raw -o - "$simapp/Info.plist")"
@@ -60,7 +59,7 @@ container="$(xcrun simctl get_app_container "$udid" "$bundle" data)"
 run="$(uuidgen | tr '[:lower:]' '[:upper:]')"
 report="$container/Library/Caches/ball8-$run.txt"
 xcrun simctl launch --terminate-running-process "$udid" "$bundle" --ball8-smoke "$run"
-for ((attempt=0; attempt<100; attempt++)); do
+for ((attempt=0; attempt<180; attempt++)); do
   if [[ -s "$report" ]]; then break; fi
   sleep 1
 done

@@ -14,6 +14,7 @@ if ! command -v xcodebuild >/dev/null; then
   echo "Signed export requires macOS and Xcode." >&2
   exit 1
 fi
+scripts/check-xcode.sh
 if [[ -e "$out" ]]; then
   echo "Output directory already exists at $out. Use a fresh build number." >&2
   exit 1

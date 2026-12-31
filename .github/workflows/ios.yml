@@ -3,6 +3,7 @@ name: Ball8 iPhone
 on:
   push:
     branches: [main, "ios/**"]
+    tags: ["ball8-internal-*"]
   pull_request:
   workflow_dispatch:
 
@@ -15,12 +16,24 @@ concurrency:
 
 jobs:
   game:
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Test the internal upload safeguards without Apple credentials
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Require owner approval protection before requesting signing
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ios/scripts/setup_testflight.py check
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -54,3 +67,28 @@ jobs:
             **/artifacts/ios/Ball8-Simulator.zip
             **/artifacts/ios/simulator.png
             **/artifacts/ios/result.txt
+
+  internal:
+    name: Sign and upload to internal TestFlight
+    if: >-
+      github.repository == 'hafnium49/bb8-fpv-pinball' &&
+      github.event_name == 'push' && github.event.created &&
+      github.ref == format('refs/tags/ball8-internal-{0}', github.sha)
+    needs: [game, iphone]
+    environment: ball8-testflight
+    concurrency:
+      group: ball8-internal
+      cancel-in-progress: false
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Rebuild the reviewed archive on a fresh runner
+        run: ios/scripts/check-ios.sh --archive-only
+      - name: Cloud sign and upload the internal-only build
+        env:
+          BALL8_APPLE_SIGNING: ${{ secrets.BALL8_APPLE_SIGNING }}
+        run: python3 ios/scripts/testflight.py upload-internal
