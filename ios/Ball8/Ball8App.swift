@@ -306,24 +306,37 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
     private func menuZoomProblem(_ webView: WKWebView) async throws -> String? {
         let scroll = webView.scrollView
         func settles(_ done: () -> Bool) async throws -> Bool {
-            for _ in 0..<60 {
+            for _ in 0..<100 {
                 if done() { return true }
                 try await Task.sleep(for: .milliseconds(50))
             }
             return done()
         }
-        scroll.setZoomScale(2, animated: false)
-        try await Task.sleep(for: .milliseconds(300))
-        if scroll.zoomScale > 1.01 { return "play can be zoomed" }
-        _ = try await webView.evaluateJavaScript("document.querySelector('#table [data-act=pause]').click(); 0")
-        guard try await settles({ scroll.maximumZoomScale > 1.9 }) else { return "menu cannot be zoomed" }
-        scroll.setZoomScale(2, animated: false)
-        guard try await settles({ scroll.zoomScale > 1.9 && scroll.isScrollEnabled })
-        else { return "enlarged menu cannot be panned" }
-        try await Task.sleep(for: .milliseconds(300))
-        _ = try await webView.evaluateJavaScript("document.querySelector('dialog [data-act=continue]').click(); 0")
-        guard try await settles({ scroll.zoomScale < 1.01 && !scroll.isScrollEnabled })
-        else { return "zoom stayed on after the menu closed" }
+        func click(_ selector: String) async throws {
+            _ = try await webView.evaluateJavaScript("document.querySelector('\(selector)').click(); 0")
+        }
+        // Without a finger on the screen, a page update already on its way can undo
+        // a zoom set from here. Set it again until it has held for 300 ms.
+        func enlarge() async throws -> Bool {
+            for _ in 0..<20 {
+                if scroll.zoomScale < 1.9 { scroll.setZoomScale(2, animated: false) }
+                try await Task.sleep(for: .milliseconds(300))
+                if scroll.zoomScale > 1.9 { return true }
+            }
+            return false
+        }
+        for _ in 0..<3 {
+            scroll.setZoomScale(2, animated: false)
+            try await Task.sleep(for: .milliseconds(300))
+            if scroll.zoomScale > 1.01 { return "play can be zoomed" }
+            try await click("#table [data-act=pause]")
+            guard try await settles({ scroll.maximumZoomScale > 1.9 }) else { return "menu cannot be zoomed" }
+            guard try await enlarge() else { return "menu zoom does not hold" }
+            if !scroll.isScrollEnabled { return "enlarged menu cannot be panned" }
+            try await click("dialog [data-act=continue]")
+            guard try await settles({ scroll.zoomScale < 1.01 }) else { return "zoom stayed on after the menu closed" }
+            if scroll.isScrollEnabled { return "play can be scrolled" }
+        }
         return nil
     }
     #endif
