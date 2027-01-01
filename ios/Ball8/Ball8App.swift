@@ -306,7 +306,7 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
     private func menuZoomProblem(_ webView: WKWebView) async throws -> String? {
         let scroll = webView.scrollView
         func settles(_ done: () -> Bool) async throws -> Bool {
-            for _ in 0..<100 {
+            for _ in 0..<300 {
                 if done() { return true }
                 try await Task.sleep(for: .milliseconds(50))
             }
@@ -332,10 +332,13 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
             try await click("#table [data-act=pause]")
             guard try await settles({ scroll.maximumZoomScale > 1.9 }) else { return "menu cannot be zoomed" }
             guard try await enlarge() else { return "menu zoom does not hold" }
-            if !scroll.isScrollEnabled { return "enlarged menu cannot be panned" }
+            // WebKit turns scrolling on once its own process has drawn the enlarged page.
+            guard try await settles({ scroll.isScrollEnabled }) else {
+                return "enlarged menu cannot be panned at zoom \(scroll.zoomScale)"
+            }
             try await click("dialog [data-act=continue]")
             guard try await settles({ scroll.zoomScale < 1.01 }) else { return "zoom stayed on after the menu closed" }
-            if scroll.isScrollEnabled { return "play can be scrolled" }
+            guard try await settles({ !scroll.isScrollEnabled }) else { return "play can be scrolled" }
         }
         return nil
     }
