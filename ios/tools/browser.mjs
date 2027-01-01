@@ -33,7 +33,24 @@ try {
   await pg.waitForSelector('[data-toggle=reduce]:enabled');
   assert.equal(await reduce.getAttribute('aria-checked'), 'false');
   await reduce.tap();
-  await tap('close');
+  // A pinch enlarges a menu. Closing it restores normal size, and play ignores a pinch.
+  // The Simulator check covers the pause menu in WebKit.
+  const cdp = await pg.context().newCDPSession(pg);
+  const scale = () => pg.evaluate(() => visualViewport.scale);
+  const pinch = async (y) => {
+    const spread = (d) => [-d, d].map((dx, id) => ({ x: 187 + dx, y, id }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: spread(40) });
+    for (let d = 50; d <= 120; d += 10)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: spread(d) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pg.waitForTimeout(500);
+  };
+  const title = await pg.locator('#sheetTitle').boundingBox();
+  await pinch(title.y + title.height / 2);
+  assert.ok((await scale()) > 1.5, 'Settings did not zoom');
+  await pg.evaluate(() => document.querySelector('dialog [data-act=close]').click());
+  await pg.waitForTimeout(500);
+  assert.equal(await scale(), 1, 'Zoom stayed on after Settings closed');
   await tap('gyro');
   await tap('start');
   await pg.evaluate(() => {
@@ -46,7 +63,11 @@ try {
   await pg.waitForTimeout(1100);
   await pg.locator('#launch').tap();
   await pg.locator('#left').waitFor({ state: 'visible' });
-  const cdp = await pg.context().newCDPSession(pg);
+  assert.match(await pg.locator('meta[name=viewport]').getAttribute('content'), /user-scalable=no/);
+  for (const y of [110, 400]) {
+    await pinch(y);
+    assert.equal(await scale(), 1, 'Play zoomed');
+  }
   const fingers = [];
   for (let id of ['left', 'right']) {
     const { x, y, width, height } = await pg.locator('#' + id).boundingBox();
@@ -56,19 +77,6 @@ try {
   assert.equal(await pg.locator('.flipper.active').count(), 2);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
   assert.equal(await pg.locator('.flipper.active').count(), 0);
-  await pg.evaluate(() => window.ball8Pause());
-  assert.equal(await pg.locator('#sheetTitle').innerText(), 'PAUSED');
-  // A pinch enlarges the menu. Resuming restores normal size, and the playfield ignores a pinch.
-  const scale = () => pg.evaluate(() => visualViewport.scale);
-  const pinch = (x, y) =>
-    cdp.send('Input.synthesizePinchGesture', { x, y, scaleFactor: 2, gestureSourceType: 'touch' });
-  const title = await pg.locator('#sheetTitle').boundingBox();
-  await pinch(title.x + title.width / 2, title.y + title.height / 2);
-  assert.ok((await scale()) > 1.5, 'The pause menu did not zoom');
-  await pg.evaluate(() => document.querySelector('dialog [data-act=continue]').click());
-  await pg.waitForFunction(() => !document.querySelector('dialog').open && visualViewport.scale === 1);
-  await pinch(187, 300);
-  assert.equal(await scale(), 1, 'The playfield zoomed');
   await pg.evaluate(() => window.ball8Pause());
   assert.equal(await pg.locator('#sheetTitle').innerText(), 'PAUSED');
   await tap('gyro');
