@@ -3,9 +3,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 
-from testflight import ENVIRONMENT, REPO, SECRET, TAG, require, signing_values
+from signing_config import ENVIRONMENT, REPO, SECRET, TAG, require, signing_values
 
 OWNER = REPO.split("/")[0]
 BASE = f"repos/{REPO}/environments"
@@ -19,7 +20,17 @@ def gh(*args, data=None):
     env = dict(os.environ, GH_HOST="github.com", GH_PROMPT_DISABLED="1")
     env.pop("GH_DEBUG", None)
     env.pop("DEBUG", None)
-    result = subprocess.run(["gh", *args], input=data, capture_output=True, text=True, env=env)
+    # Keep credentials off the command line, and never run an executable from a download folder.
+    env["NoDefaultCurrentDirectoryInExePath"] = "1"
+    path = os.pathsep.join(d for d in os.get_exec_path(env)
+                           if os.path.isabs(d) and Path(d).resolve() != Path.cwd().resolve())
+    if os.name == "nt":
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+    exe = shutil.which("gh", path=path)
+    require(exe and Path(exe).resolve().parent != Path.cwd().resolve(), "Install GitHub CLI from https://cli.github.com first.")
+    result = subprocess.run([exe, *args], input=data, capture_output=True, text=True, env=env, timeout=60)
+    if args == ("api", "user", "--method", "GET"):
+        require(result.returncode == 0, "Sign into GitHub CLI as hafnium49 with gh auth login, then reopen this file.")
     require(result.returncode == 0, f"GitHub CLI {args[0]} failed. Verify access to {REPO} on github.com.")
     return result.stdout
 
@@ -47,13 +58,15 @@ def verify():
     print("Verified the GitHub reviewer and release tag restriction.")
 
 
-def setup(path):
+def setup(path, team=None, issuer=None):
     account = api("user")
     require(account["login"] == OWNER, f"Sign in to GitHub CLI as {OWNER}.")
     key_id = path.stem.removeprefix("AuthKey_")
     require(path.name == f"AuthKey_{key_id}.p8", "Use the original Apple AuthKey_<key ID>.p8 filename.")
-    team = input("Apple Developer team ID: ").strip()
-    issuer = input("App Store Connect issuer ID: ").strip()
+    if team is None:
+        team = input("Apple Developer team ID: ").strip()
+    if issuer is None:
+        issuer = input("App Store Connect issuer ID: ").strip()
     value = f"{team} {key_id} {issuer}\n" + path.read_text(encoding="ascii").strip()
     signing_values(value)
     existing = api(BASE + "?per_page=100")
@@ -68,16 +81,17 @@ def setup(path):
     names = gh("secret", "list", "--repo", REPO, "--env", ENVIRONMENT, "--json", "name")
     require(all(item["name"] != SECRET for item in json.loads(names)), "Signing secret already exists. No change.")
     gh("secret", "set", SECRET, "--repo", REPO, "--env", ENVIRONMENT, data=value)
-    print(f"Stored {SECRET} in {REPO} / {ENVIRONMENT}. No build or upload requested.")
+    print(f"Stored {SECRET} in {REPO} / {ENVIRONMENT}. Setup complete.")
 
 
-def request_build():
+def request_build(expected_sha=None):
     """Create only the lightweight release tag. GitHub still requires owner review."""
     verify()
     names = gh("secret", "list", "--repo", REPO, "--env", ENVIRONMENT, "--json", "name")
     require(any(item["name"] == SECRET for item in json.loads(names)), "Missing the protected Apple key.")
     repo = f"repos/{REPO}"
     sha = api(f"{repo}/git/ref/heads/ios/be-the-ball-8")["object"]["sha"]
+    require(expected_sha is None or sha == expected_sha, "The iOS branch has changed. No release tag created.")
     runs = api(f"{repo}/actions/runs?head_sha={sha}&event=push&branch=ios%2Fbe-the-ball-8")["workflow_runs"]
     for workflow in ("ios.yml", "ci.yml"):
         run = next((r for r in runs if r["path"] == ".github/workflows/" + workflow), None)

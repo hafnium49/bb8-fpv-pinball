@@ -13,7 +13,9 @@ The workflow registers the App ID, checks who can receive the build, signs it, w
 
 ## Connect once and request the build
 
-From the iOS folder on Windows, Linux or macOS, with Python 3.9+ and [GitHub CLI](https://cli.github.com/) signed in as `hafnium49`, run this command. Windows can use `py` instead of `python3`.
+Use the phone-only instructions below or the [desktop launcher](../setup/README.md) with its local file picker. The [Dots handoff](Dots-Handoff.md) tracks the owner actions and verification steps. Use one setup method.
+
+For a source checkout, from the iOS folder on Windows, Linux or macOS, with Python 3.9+ and [GitHub CLI](https://cli.github.com/) signed in as `hafnium49`, run this command. Windows can use `py` instead of `python3`.
 
 ```sh
 python3 scripts/setup_testflight.py setup-and-request "/path/to/AuthKey_XXXXXXXXXX.p8"

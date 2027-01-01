@@ -2,7 +2,7 @@
 
 A first-person pinball game for iOS 17 and later. Play the Night Market table in portrait or either landscape orientation. The app runs offline. Follow ball keeps the view upright and turns with the shot. Gyro look lets you turn the phone to look around independently of the ball.
 
-[View the game screens](design/iPhone-design.pdf) · [Open the offline game bundle](Ball8/Game/index.html) · [Read the TestFlight guide](docs/TestFlight.md)
+[View the game screens](design/iPhone-design.pdf) · [Open the offline game bundle](Ball8/Game/index.html) · [Read the TestFlight guide](docs/TestFlight.md) · [Dots handoff](docs/Dots-Handoff.md)
 
 ## Play
 

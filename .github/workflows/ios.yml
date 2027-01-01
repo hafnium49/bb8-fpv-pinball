@@ -29,6 +29,11 @@ jobs:
         run: |
           if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
           python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Package and test the commit-specific setup launcher offline
+        working-directory: ios
+        run: |
+          python3 setup/package.py
+          python3 -m unittest discover -s setup -p 'test_*.py'
       - name: Require owner approval protection before requesting signing
         if: github.ref_type == 'tag'
         env:
@@ -49,6 +54,14 @@ jobs:
           export CHROMIUM="$(node -p 'require("@playwright/test").chromium.executablePath()')"
           npm run verify
           git diff --exit-code --stat -- Ball8/Game/index.html NOTICES.txt
+          node tools/build-preview.mjs
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ios/be-the-ball-8'
+        with:
+          name: Ball8-TestFlight-Setup
+          path: ios/artifacts/Ball8-TestFlight-Setup.pyz
+          if-no-files-found: error
+          retention-days: 30
 
   iphone:
     runs-on: macos-26
