@@ -58,6 +58,19 @@ try {
   assert.equal(await pg.locator('.flipper.active').count(), 0);
   await pg.evaluate(() => window.ball8Pause());
   assert.equal(await pg.locator('#sheetTitle').innerText(), 'PAUSED');
+  // A pinch enlarges the menu. Resuming restores normal size, and the playfield ignores a pinch.
+  const scale = () => pg.evaluate(() => visualViewport.scale);
+  const pinch = (x, y) =>
+    cdp.send('Input.synthesizePinchGesture', { x, y, scaleFactor: 2, gestureSourceType: 'touch' });
+  const title = await pg.locator('#sheetTitle').boundingBox();
+  await pinch(title.x + title.width / 2, title.y + title.height / 2);
+  assert.ok((await scale()) > 1.5, 'The pause menu did not zoom');
+  await pg.evaluate(() => document.querySelector('dialog [data-act=continue]').click());
+  await pg.waitForFunction(() => !document.querySelector('dialog').open && visualViewport.scale === 1);
+  await pinch(187, 300);
+  assert.equal(await scale(), 1, 'The playfield zoomed');
+  await pg.evaluate(() => window.ball8Pause());
+  assert.equal(await pg.locator('#sheetTitle').innerText(), 'PAUSED');
   await tap('gyro');
   await tap('continue');
   await pg.evaluate(() => {
@@ -96,7 +109,7 @@ try {
   assert.ok(await pg.locator('dialog').isVisible());
   assert.deepEqual(errors, []);
   console.log(
-    'Passed touch, gyro refusal, fallback, two flippers, cancellation, simulated calibration, recenter, background pause, preference persistence, rotation and keyboard checks.',
+    'Passed touch, gyro refusal, fallback, two flippers, cancellation, menu zoom, simulated calibration, recenter, background pause, preference persistence, rotation and keyboard checks.',
   );
 } finally {
   await browser.close();

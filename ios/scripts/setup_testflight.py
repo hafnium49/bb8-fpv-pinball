@@ -49,6 +49,9 @@ def verify():
     require(len(reviewers) == 1 and reviewers[0]["type"] == "User"
             and reviewers[0]["reviewer"]["login"] == OWNER,
             f"Set {OWNER} as the only required reviewer of {ENVIRONMENT}.")
+    # The sole reviewer also requests the build, so GitHub must let them approve their own request.
+    require(not any(rule.get("prevent_self_review") for rule in env["protection_rules"]),
+            f"Turn off Prevent self-review in {ENVIRONMENT} so {OWNER} can approve the build.")
     require((env.get("deployment_branch_policy") or {}).get("custom_branch_policies"),
             "Enable selected branches and tags for the signing environment.")
     rules = api(POLICIES)
@@ -74,6 +77,7 @@ def setup(path, team=None, issuer=None):
     if not any(e["name"].lower() == ENVIRONMENT for e in existing["environments"]):
         api(TARGET, "PUT", {
             "reviewers": [{"type": "User", "id": account["id"]}],
+            "prevent_self_review": False,
             "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
         })
         api(POLICIES, "POST", TAG_RULE)

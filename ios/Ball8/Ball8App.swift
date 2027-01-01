@@ -35,6 +35,7 @@ private struct GameScreen: UIViewRepresentable {
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.scrollView.bounces = false
         view.scrollView.isScrollEnabled = false
+        view.scrollView.delegate = context.coordinator
         view.isMultipleTouchEnabled = true
         view.navigationDelegate = context.coordinator
         context.coordinator.attach(to: view)
@@ -87,7 +88,8 @@ private struct Preferences: Codable, Equatable {
 }
 
 @MainActor
-private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
+    UIScrollViewDelegate {
     weak var webView: WKWebView?
     private let sensors = CMMotionManager()
     private var link: CADisplayLink?
@@ -123,6 +125,11 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
         stop()
         NotificationCenter.default.removeObserver(self)
         webView = nil
+    }
+
+    // The page allows zoom only in menus. Let an enlarged menu be panned, then lock the page again.
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        scrollView.isScrollEnabled = scrollView.zoomScale > 1.01
     }
 
     @objc private func resumed() {
@@ -285,13 +292,39 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
                   return find('#launch').getBoundingClientRect().width > 0 ? 'PASS' : 'missing launcher';
                   """, arguments: [:], in: nil, contentWorld: .page)
                 let report = value as? String ?? "Missing test result"
-                result = self.receivedPreferences ? report : "Settings did not reach the native bridge"
+                let zoom = report == "PASS" ? try await menuZoomProblem(webView) : nil
+                result = zoom ?? (self.receivedPreferences ? report : "Settings did not reach the native bridge")
             } catch {
                 result = error.localizedDescription
             }
             let url = URL.cachesDirectory.appending(path: "ball8-\(run.uuidString).txt")
             try? result.write(to: url, atomically: true, encoding: .utf8)
         }
+    }
+
+    // Enlarge the pause menu, then check that resuming restores the normal, fixed page.
+    private func menuZoomProblem(_ webView: WKWebView) async throws -> String? {
+        let scroll = webView.scrollView
+        func settles(_ done: () -> Bool) async throws -> Bool {
+            for _ in 0..<60 {
+                if done() { return true }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return done()
+        }
+        scroll.setZoomScale(2, animated: false)
+        try await Task.sleep(for: .milliseconds(300))
+        if scroll.zoomScale > 1.01 { return "play can be zoomed" }
+        _ = try await webView.evaluateJavaScript("document.querySelector('#table [data-act=pause]').click(); 0")
+        guard try await settles({ scroll.maximumZoomScale > 1.9 }) else { return "menu cannot be zoomed" }
+        scroll.setZoomScale(2, animated: false)
+        guard try await settles({ scroll.zoomScale > 1.9 && scroll.isScrollEnabled })
+        else { return "enlarged menu cannot be panned" }
+        try await Task.sleep(for: .milliseconds(300))
+        _ = try await webView.evaluateJavaScript("document.querySelector('dialog [data-act=continue]').click(); 0")
+        guard try await settles({ scroll.zoomScale < 1.01 && !scroll.isScrollEnabled })
+        else { return "zoom stayed on after the menu closed" }
+        return nil
     }
     #endif
 }

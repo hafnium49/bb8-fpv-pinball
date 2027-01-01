@@ -68,4 +68,16 @@
   </div>
 </section>
 <dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
-</div><script>/* SCRIPT */</script></body></html>
+</div><script>/* SCRIPT */</script>
+<script>
+// A pinch can enlarge any menu. Play keeps its normal size, and closing a menu restores it.
+(() => {
+  const sheet = document.getElementById('sheet'),
+    viewport = document.querySelector('meta[name=viewport]'),
+    locked = viewport.content,
+    zoomable = locked.replace('maximum-scale=1, user-scalable=no', 'maximum-scale=4');
+  new MutationObserver(() => {
+    viewport.content = sheet.open ? zoomable : locked;
+  }).observe(sheet, { attributes: true, attributeFilter: ['open'] });
+})();
+</script></body></html>

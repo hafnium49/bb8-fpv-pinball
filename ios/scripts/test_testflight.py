@@ -99,6 +99,28 @@ class TestFlight(unittest.TestCase):
             with patch.object(setup, "api", side_effect=[env, rules]), self.assertRaises(SystemExit):
                 setup.verify()
 
+    def test_blocked_self_review_stops_before_the_key_or_tag(self):
+        def protected(**rule):
+            return {**PROTECTED, "protection_rules": [{**PROTECTED["protection_rules"][0], **rule}]}
+
+        with patch.object(setup, "api", side_effect=[protected(prevent_self_review=False), RULES]):
+            setup.verify()
+        blocked = protected(prevent_self_review=True)
+        exists = dict(total_count=1, environments=[dict(name=tf.ENVIRONMENT)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "AuthKey_KEY0123456.p8"
+            path.write_text(PEM)
+            for run, replies in [
+                    (lambda: setup.setup(path, "TEAM012345", ISSUER),
+                     [dict(login=setup.OWNER, id=1), exists, blocked]),
+                    (setup.request_build, [blocked])]:
+                with patch.object(setup, "api", side_effect=replies) as api, \
+                        patch.object(setup, "gh") as gh, self.assertRaises(SystemExit) as err:
+                    run()
+                self.assertIn("self-review", str(err.exception))
+                gh.assert_not_called()
+                self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
+
     def test_setup_checks_protection_before_secret_and_wont_replace_one(self):
         owner = dict(login=setup.OWNER, id=1)
         noenv = dict(total_count=0, environments=[])
@@ -111,6 +133,7 @@ class TestFlight(unittest.TestCase):
                     patch.object(setup, "gh", return_value="[]") as gh:
                 setup.setup(path)
                 self.assertEqual([c.args[1] for c in api.call_args_list if len(c.args) > 1], ["PUT", "POST"])
+                self.assertIs(api.call_args_list[2].args[2]["prevent_self_review"], False)
                 gh.assert_called_with("secret", "set", tf.SECRET, "--repo", tf.REPO, "--env", tf.ENVIRONMENT, data=VALUE)
             with patch("builtins.input", side_effect=["TEAM012345", ISSUER]), \
                     patch.object(setup, "api", side_effect=[owner, exists, PROTECTED, RULES]), \
