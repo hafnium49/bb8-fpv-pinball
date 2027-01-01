@@ -1,0 +1,17 @@
+node_modules
+.cache
+.work
+.DS_Store
+xcuserdata
+DerivedData
+*.xcuserstate
+
+output/
+*.xcarchive
+*.ipa
+*.p12
+*.p8
+*.mobileprovision
+artifacts/
+
+__pycache__/

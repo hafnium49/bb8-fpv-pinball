@@ -1,0 +1,83 @@
+<!doctype html><html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#060c17"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Be the Ball 8 · FPV Pinball</title>
+<style>/* STYLE */</style></head><body>
+<div id="app">
+<section id="home">
+  <div class="poster" aria-hidden="true">
+    <canvas id="sky"></canvas>
+    <svg class="road" viewBox="0 0 400 500" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="heat" x1=".1" y1="1" x2=".95" y2=".4"><stop stop-color="#bb1b13"/><stop offset=".48" stop-color="#fb4415"/><stop offset="1" stop-color="#ff853b"/></linearGradient>
+        <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#080e1a" opacity=".4"/></pattern>
+        <path id="swoosh" d="M-70 489 Q-10 354 148 298 C298 244 380 223 478 54"/>
+      </defs>
+      <g fill="none">
+        <use href="#swoosh" stroke="#102b36" stroke-width="165"/>
+        <use href="#swoosh" stroke="#56e6ed" stroke-width="156"/>
+        <use href="#swoosh" stroke="#0a1726" stroke-width="134"/>
+        <use href="#swoosh" stroke="#fff1c9" stroke-width="118"/>
+        <use href="#swoosh" stroke="#101525" stroke-width="85"/>
+        <use href="#swoosh" stroke="url(#heat)" stroke-width="76"/>
+        <use href="#swoosh" stroke="url(#dots)" stroke-width="76"/>
+        <path d="M-20 312 74 275 M7 285l35-13m-22 7 102-39M271 353l161-84 M345 337l80-49 M113 457l88-83M345 146l44-55" stroke="#50d6e2" opacity=".8" stroke-width="1.5"/>
+        <path d="M-11 277 71 238M-20 309l98-41M299 380l130-91M276 385l95-63 M345 138l24-36" stroke="#f75219" stroke-width="3"/>
+        <path d="M21 465Q77 381 160 347M346 286l68-51" stroke="#ffad67" stroke-width="5"/>
+        <path d="M48 458Q88 401 172 354M89 457l48-52" stroke="#ffedd6" stroke-width="2"/>
+      </g>
+    </svg>
+    <div class="title"><span>BE THE</span><strong>BALL</strong></div>
+    <div class="orb"><canvas id="ball"></canvas><b class="spark"></b></div>
+    <b class="spark s2"></b><b class="spark s3"></b><b class="spark s4"></b>
+    <div class="fade"></div>
+  </div>
+  <div class="top"><div class="brand" role="img" aria-label="Be the Ball 8. First person pinball"><i data-mark></i>FPV PINBALL</div><div class="actions">
+    <button class="round" data-act="sound" aria-label="Sound"><i data-ic="sound"></i></button>
+    <button class="round" data-act="settings" aria-label="Settings"><i data-ic="gear"></i></button></div></div>
+  <div class="cta">
+    <div class="best"><i data-ic="trophy"></i> BEST <b id="best">000,000</b></div>
+    <button class="primary" data-act="start"><i data-ic="play"></i>PLAY</button>
+    <div class="mode" role="group" aria-label="Camera">
+      <button data-act="follow"><i data-ic="eye"></i>Follow ball</button>
+      <button data-act="gyro"><i data-ic="gyro"></i>Gyro look</button>
+    </div>
+    <button class="text" data-act="help"><i data-ic="help"></i>How to play</button>
+  </div>
+</section>
+<section id="table" hidden>
+  <div id="world"></div>
+  <div class="vignette"></div>
+  <div class="top hud">
+    <div class="scoreBlock"><small>SCORE</small><output id="score">000,000</output></div>
+    <div class="ballCount"><small>BALL</small><div><span id="count">1</span><em> / 3</em></div></div>
+    <button class="round" data-act="pause" aria-label="Pause game"><i data-ic="pause"></i></button>
+  </div>
+  <button id="recenter" class="chip" data-act="center"><i data-ic="eye"></i>Center view</button>
+  <div id="event" aria-live="polite"></div>
+  <div id="cue" aria-live="polite" hidden></div>
+  <div class="deck">
+    <div id="serve">
+      <div class="meter"><span id="power"></span></div>
+      <button id="launch" class="primary" aria-label="Hold to launch, then release"><i data-ic="bolt"></i><span>HOLD TO LAUNCH</span></button>
+    </div>
+    <div id="flippers" hidden>
+      <button id="left" aria-label="Left flipper" class="flipper"><i data-ic="flip"></i><span>LEFT</span></button>
+      <button id="right" aria-label="Right flipper" class="flipper"><i data-ic="flip"></i><span>RIGHT</span></button>
+    </div>
+  </div>
+</section>
+<dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+</div><script>/* SCRIPT */</script>
+<script>
+// A pinch can enlarge any menu. Play keeps its normal size, and closing a menu restores it.
+(() => {
+  const sheet = document.getElementById('sheet'),
+    viewport = document.querySelector('meta[name=viewport]'),
+    locked = viewport.content,
+    zoomable = locked.replace('maximum-scale=1, user-scalable=no', 'maximum-scale=4');
+  new MutationObserver(() => {
+    viewport.content = sheet.open ? zoomable : locked;
+  }).observe(sheet, { attributes: true, attributeFilter: ['open'] });
+})();
+</script></body></html>

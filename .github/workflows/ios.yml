@@ -1,0 +1,120 @@
+name: Ball8 iPhone
+
+on:
+  push:
+    branches: [main, "ios/**"]
+    tags: ["ball8-internal-*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ball8-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test the internal upload safeguards without Apple credentials
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Package and test the commit-specific setup launcher offline
+        working-directory: ios
+        run: |
+          python3 setup/package.py
+          python3 -m unittest discover -s setup -p 'test_*.py'
+      - name: Require owner approval protection before requesting signing
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ios/scripts/setup_testflight.py check
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Simulate Apple processing and Account Holder delivery
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          node --test scripts/apple.test.mjs
+      - name: Verify the offline bundle and exercise both input modes
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          npm ci
+          npx playwright install --with-deps chromium
+          export CHROMIUM="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          npm run verify
+          git diff --exit-code --stat -- Ball8/Game/index.html NOTICES.txt
+          node tools/build-preview.mjs
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ios/be-the-ball-8'
+        with:
+          name: Ball8-TestFlight-Setup
+          path: ios/artifacts/Ball8-TestFlight-Setup.pyz
+          if-no-files-found: error
+          retention-days: 30
+
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build for iPhone and play the bundled game in Simulator
+        run: |
+          if [ -d ios/Ball8.xcodeproj ]; then cd ios; fi
+          scripts/check-ios.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Ball8-Simulator
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            **/artifacts/ios/Ball8-Simulator.zip
+            **/artifacts/ios/simulator.png
+            **/artifacts/ios/result.txt
+
+  internal:
+    name: Register App ID and deliver internal TestFlight to Apple Account Holder only
+    if: >-
+      github.repository == 'hafnium49/bb8-fpv-pinball' &&
+      github.event_name == 'push' && github.event.created &&
+      github.ref == format('refs/tags/ball8-internal-{0}', github.sha)
+    needs: [game, iphone]
+    environment: ball8-testflight
+    concurrency:
+      group: ball8-internal
+      cancel-in-progress: false
+    runs-on: macos-26
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Identify this run for safe retries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          echo "BALL8_RUN_CREATED=$created" >> "$GITHUB_ENV"
+      - name: Rebuild the reviewed archive on a fresh runner
+        run: ios/scripts/check-ios.sh --archive-only
+      - name: Verify Apple records, sign, upload and confirm the owner group
+        env:
+          BALL8_APPLE_SIGNING: ${{ secrets.BALL8_APPLE_SIGNING }}
+        run: python3 ios/scripts/testflight.py upload-internal

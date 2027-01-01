@@ -1,0 +1,2 @@
+# Rebuild the self-contained bundle with npm run build. Review changes in src/.
+Ball8/Game/index.html -diff linguist-generated=true
