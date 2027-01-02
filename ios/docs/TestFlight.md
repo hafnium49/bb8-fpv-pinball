@@ -32,7 +32,7 @@ In [repository environments](https://github.com/hafnium49/bb8-fpv-pinball/settin
 
 ## Release and retry behavior
 
-A request checks both branch workflows and queues the current `ios/be-the-ball-8` commit with a lightweight tag named `ball8-internal-<full commit SHA>`. Only a newly created matching tag runs the protected job. Branch pushes, pull requests and manual workflow runs cannot upload.
+A request checks both `main` workflows and queues the current `main` commit with a lightweight tag named `ball8-internal-<full commit SHA>`. Later pushes to `main` do not block that release or a rerun of it. Only a newly created matching tag runs the protected job. Branch pushes, pull requests and manual workflow runs cannot upload.
 
 The fresh macOS runner assigns the GitHub run number to the archive and uses Apple credentials only in the final step. A rerun matches the app, marketing version, iOS platform, run number and upload date to resume without duplicating the upload. The workflow waits up to 30 minutes for processing. It requires a valid, unexpired, internal-only build with the expected encryption declaration. It checks existing automatic distribution groups before upload and verifies owner membership before assigning the build. It never enables a public link. [Apple's internal tester guide](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
 

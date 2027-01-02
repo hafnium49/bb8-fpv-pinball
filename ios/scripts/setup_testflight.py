@@ -5,8 +5,9 @@ from pathlib import Path
 import subprocess
 import shutil
 import sys
+from urllib.parse import quote
 
-from signing_config import ENVIRONMENT, REPO, SECRET, TAG, require, signing_values
+from signing_config import BRANCH, ENVIRONMENT, REPO, SECRET, TAG, require, signing_values
 
 OWNER = REPO.split("/")[0]
 BASE = f"repos/{REPO}/environments"
@@ -94,9 +95,9 @@ def request_build(expected_sha=None):
     names = gh("secret", "list", "--repo", REPO, "--env", ENVIRONMENT, "--json", "name")
     require(any(item["name"] == SECRET for item in json.loads(names)), "Missing the protected Apple key.")
     repo = f"repos/{REPO}"
-    sha = api(f"{repo}/git/ref/heads/ios/be-the-ball-8")["object"]["sha"]
-    require(expected_sha is None or sha == expected_sha, "The iOS branch has changed. No release tag created.")
-    runs = api(f"{repo}/actions/runs?head_sha={sha}&event=push&branch=ios%2Fbe-the-ball-8")["workflow_runs"]
+    sha = api(f"{repo}/git/ref/heads/{BRANCH}")["object"]["sha"]
+    require(expected_sha is None or sha == expected_sha, f"{BRANCH} has changed. No release tag created.")
+    runs = api(f"{repo}/actions/runs?head_sha={sha}&event=push&branch={quote(BRANCH, safe='')}")["workflow_runs"]
     for workflow in ("ios.yml", "ci.yml"):
         run = next((r for r in runs if r["path"] == ".github/workflows/" + workflow), None)
         require(run and run["head_sha"] == sha and run["conclusion"] == "success",

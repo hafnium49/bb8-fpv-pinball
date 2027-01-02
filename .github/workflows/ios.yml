@@ -56,7 +56,7 @@ jobs:
           git diff --exit-code --stat -- Ball8/Game/index.html NOTICES.txt
           node tools/build-preview.mjs
       - uses: actions/upload-artifact@v6
-        if: github.event_name == 'push' && github.ref == 'refs/heads/ios/be-the-ball-8'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           name: Ball8-TestFlight-Setup
           path: ios/artifacts/Ball8-TestFlight-Setup.pyz

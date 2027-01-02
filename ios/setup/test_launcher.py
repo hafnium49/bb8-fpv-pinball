@@ -58,7 +58,7 @@ class Tests(unittest.TestCase):
         if method == 'GET':
             if route == 'user':
                 obj = self.account
-            elif '/git/ref/heads/' in route:
+            elif route.endswith('/git/ref/heads/main'):
                 obj = {'object': {'sha': self.head}}
             elif route.startswith(setup.BASE+'?'):
                 obj = dict(total_count=int(self.exists), environments=[{'name':setup.ENVIRONMENT}] if self.exists else [])

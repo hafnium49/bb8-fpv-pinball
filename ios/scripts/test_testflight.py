@@ -35,7 +35,7 @@ class TestFlight(unittest.TestCase):
     def test_only_exact_commit_tag_on_origin(self):
         self.assertEqual(tf.check_release(EVENT), SHA)
         for change in [dict(GITHUB_ACTIONS="false"), dict(GITHUB_REPOSITORY="other/repo"),
-                       dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_REF="refs/heads/ios/be-the-ball-8"),
+                       dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_REF="refs/heads/main"),
                        dict(GITHUB_REF="refs/tags/" + tf.TAG + "b" * 40)]:
             with self.assertRaises(SystemExit):
                 tf.check_release({**EVENT, **change})
@@ -47,9 +47,67 @@ class TestFlight(unittest.TestCase):
                 tf.signing_values(bad)
             self.assertNotIn("VGVzdA", str(err.exception))
 
+    def test_every_release_step_follows_main(self):
+        with patch.object(subprocess, "check_output", side_effect=[SHA, "", SHA]) as git:
+            tf.merged_commit(SHA)
+            self.assertEqual(git.call_args_list[1].args[0][-1], "refs/heads/main")
+        head = {"object": {"sha": SHA}}
+        with patch.object(setup, "verify"), patch.object(setup, "gh", return_value=json.dumps([{"name": tf.SECRET}])), \
+                patch.object(setup, "api", side_effect=[head, {"workflow_runs": []}]) as api, \
+                self.assertRaises(SystemExit):
+            setup.request_build()
+        self.assertEqual([c.args[0] for c in api.call_args_list], [
+            f"repos/{tf.REPO}/git/ref/heads/main",
+            f"repos/{tf.REPO}/actions/runs?head_sha={SHA}&event=push&branch=main"])
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/ios.yml"
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", workflow.read_text())
+
+    def test_a_release_survives_later_pushes_but_must_be_in_main(self):
+        # Real repositories, with GitHub's address pointed at a local one.
+        with tempfile.TemporaryDirectory() as tmp:
+            origin, runner = Path(tmp) / "origin", Path(tmp) / "runner"
+
+            def git(*args, cwd=origin):
+                return subprocess.check_output(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                                *args], cwd=cwd, text=True, stderr=subprocess.DEVNULL).strip()
+
+            origin.mkdir()
+            git("init", "-q", "-b", "main")
+            git("config", "uploadpack.allowFilter", "true")
+            for name in ("one", "release"):
+                git("commit", "-q", "--allow-empty", "-m", name)
+            sha = git("rev-parse", "HEAD")
+            git("tag", tf.TAG + sha)
+            git("checkout", "-q", "-b", "side")
+            git("commit", "-q", "--allow-empty", "-m", "unmerged")
+            unmerged = git("rev-parse", "HEAD")
+            git("tag", tf.TAG + unmerged)
+            git("checkout", "-q", "main")
+            local = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{origin.as_uri()}.insteadOf",
+                     "GIT_CONFIG_VALUE_0": f"https://github.com/{tf.REPO}.git"}
+            start = os.getcwd()
+            self.addCleanup(os.chdir, start)
+
+            def check(commit):
+                # GitHub checks out only the tagged commit.
+                git("clone", "-q", "--depth=1", "--branch", tf.TAG + commit, origin.as_uri(), str(runner), cwd=tmp)
+                os.chdir(runner)
+                try:
+                    with patch.dict(os.environ, local):
+                        tf.merged_commit(commit)
+                finally:
+                    os.chdir(start)
+                    subprocess.check_call(["rm", "-rf", str(runner)])
+
+            check(sha)
+            git("commit", "-q", "--allow-empty", "-m", "later web change")
+            check(sha)
+            with self.assertRaises(SystemExit):
+                check(unmerged)
+
     def test_stale_commit_stops_before_export(self):
         with patch.dict(os.environ, EVENT), patch.object(subprocess, "run") as run, \
-                patch.object(subprocess, "check_output", side_effect=[SHA, "c" * 40]):
+                patch.object(subprocess, "check_output", side_effect=[SHA, "", "c" * 40]):
             with self.assertRaises(SystemExit):
                 tf.upload(VALUE)
             run.assert_not_called()
@@ -72,7 +130,7 @@ class TestFlight(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, code, stdout=b"private diagnostics")
 
             with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, RUNNER_TEMP=tmp, **EVENT), \
-                    patch.object(subprocess, "check_output", side_effect=[SHA, SHA, SHA, SHA]), patch.object(tf, "apple", return_value="ok"), \
+                    patch.object(subprocess, "check_output", side_effect=[SHA, "", SHA] * 2), patch.object(tf, "apple", return_value="ok"), \
                     patch.object(subprocess, "run", side_effect=fake_export) as export:
                 if code:
                     with self.assertRaises(SystemExit) as err:
@@ -84,7 +142,7 @@ class TestFlight(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_retry_does_not_reupload_an_existing_build(self):
-        with patch.dict(os.environ, EVENT), patch.object(tf, "current_commit"), \
+        with patch.dict(os.environ, EVENT), patch.object(tf, "merged_commit"), \
                 patch.object(tf, "apple", side_effect=["resume", "ok"]) as apple, patch.object(tf, "export") as export:
             tf.upload(VALUE)
             self.assertEqual([c.args[0] for c in apple.call_args_list], ["prepare", "finish"])
