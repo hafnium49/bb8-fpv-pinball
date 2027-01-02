@@ -104,6 +104,11 @@ class TestFlight(unittest.TestCase):
             check(sha)
             with self.assertRaises(SystemExit):
                 check(unmerged)
+            # A merge brings in commits that main itself never pointed to.
+            git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+            check(sha)
+            with self.assertRaises(SystemExit):
+                check(unmerged)
 
     def test_stale_commit_stops_before_export(self):
         with patch.dict(os.environ, EVENT), patch.object(subprocess, "run") as run, \

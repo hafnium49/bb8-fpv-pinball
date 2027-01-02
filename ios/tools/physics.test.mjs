@@ -140,12 +140,44 @@ test('Gyro look holds its side past straight behind and recovers after a full tu
   };
   for (const side of [1, -1]) {
     const full = turn(100, side * 360);
-    for (const d of [90, 175, 185, 225])
+    for (const d of [90, 175, 185, 205])
       assert.ok(Math.abs(full[side * d] - side * 72) < 1e-6, side * d + ' degrees');
     assert.ok(Math.abs(full[side * 360]) < 1e-6, 'facing forward again');
   }
   const gentle = turn(30, 200);
   assert.ok(Math.abs(gentle[185] - gentle[175] - 3) < 1e-6);
+});
+test('Gyro look shows the correct side on the way back from past straight behind', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const deg = Math.PI / 180;
+  for (const side of [1, -1])
+    for (const [peak, tilt] of [
+      [200, true],
+      [280, false],
+    ]) {
+      const sensor = new Motion(
+        () => {},
+        () => assert.fail('Unexpected gyro error'),
+        { reduce: false, gain: 85 },
+      );
+      const look = (d, pitch = -45) => {
+        const heading = side * d * deg;
+        sensor.input(Math.atan2(Math.sin(heading), Math.cos(heading)), pitch * deg, 0);
+        return (side * sensor.yaw) / deg;
+      };
+      look(0);
+      sensor.center();
+      for (let d = 0; d <= peak; d++) look(d);
+      // Tilting without turning must not swing the view across.
+      if (tilt)
+        for (const pitch of [-59, -61, -75, -45])
+          assert.ok(Math.abs(look(peak, pitch) - 72) < 1e-6, side * peak + ' at pitch ' + pitch);
+      for (let d = peak; d >= 90; d--) {
+        const view = look(d);
+        if (tilt || d < 150) assert.ok(Math.abs(view - 72) < 1e-6, side * peak + ' back to ' + d);
+      }
+    }
 });
 test('Gyro look returns to the same side after the phone tips over vertical and back', async () => {
   global.window = { removeEventListener() {} };

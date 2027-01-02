@@ -79,6 +79,8 @@ try {
       for (let f = 0; f < 700 && !document.querySelector('dialog').open && hidden('serve'); f++) {
         tick();
         if (hidden('flippers') && hidden('serve') && !document.querySelector('dialog').open) out++;
+        if (out === 1)
+          window.bestAtDrain = messages.filter((m) => m.action === 'preferences').at(-1).value.best;
         if (out && stopAtDrain) break;
       }
       return out * 74;
@@ -146,6 +148,7 @@ try {
       out,
       tones: tones.size,
       sound,
+      bestAtDrain,
       score: document.getElementById('score').textContent,
       hits: messages.filter((m) => m.action === 'impact').length,
     };
@@ -157,6 +160,8 @@ try {
     results.out.every((ms) => ms >= 740 && ms <= 1100),
     'BALL OUT lasted ' + results.out + ' ms',
   );
+  assert.equal(results.bestAtDrain, Number(results.score.replaceAll(',', '')), 'Best score saved late');
+  assert.match(await pg.locator('dialog').textContent(), /NEW PERSONAL BEST/);
   assert.equal(results.sound, 'running');
   assert.equal(results.tones, 0, 'A sound is left over for the next game');
   assert.equal(await pg.locator('#sheetTitle').textContent(), 'GAME OVER');

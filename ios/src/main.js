@@ -412,11 +412,8 @@ function serve() {
   $('cue').hidden = true;
 }
 function completeGame() {
-  const oldBest = settings.best;
-  record = playerScore > oldBest;
   state = 'over';
   freeze();
-  settings.best = Math.max(oldBest, playerScore);
   modal(
     'over',
     label(record ? 'NEW PERSONAL BEST' : 'NIGHT MARKET') +
@@ -452,6 +449,12 @@ function loop(t) {
     endInput();
     state = 'drop';
     outTime = 0;
+    if (sim.phase === 'over') {
+      // Save now. iOS can close the app before the final score appears.
+      record = playerScore > settings.best;
+      settings.best = Math.max(settings.best, playerScore);
+      refresh();
+    }
     toast('BALL OUT', 790);
     $('cue').hidden = true;
     $('flippers').hidden = true;

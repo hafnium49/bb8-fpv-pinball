@@ -56,13 +56,13 @@ export class Motion {
     const y = this.config.reduce ? 25 : 72,
       p = this.config.reduce ? 7 : 22;
     let turn = wrap(heading - this.zero[0]);
-    // Past straight behind, keep the same side for another quarter turn so the
-    // view does not swing across. Within 30 degrees of vertical, tipping the phone
-    // sweeps or reverses the heading without a turn, so use the nearest angle.
+    // Keep the same side until 30 degrees past straight behind, so the view does
+    // not flicker across. Within 30 degrees of vertical, tipping the phone sweeps
+    // or reverses the heading without a turn, so never start that overlap there.
     const onward = turn - Math.sign(turn) * 2 * Math.PI;
     if (
-      Math.abs(pitch) < Math.PI / 3 &&
-      Math.abs(onward) < 1.5 * Math.PI &&
+      (Math.abs(pitch) < Math.PI / 3 || Math.abs(this.turn) > Math.PI) &&
+      Math.abs(onward) < (7 / 6) * Math.PI &&
       Math.abs(onward - this.turn) < Math.PI / 2
     )
       turn = onward;

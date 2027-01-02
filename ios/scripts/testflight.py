@@ -55,9 +55,11 @@ def merged_commit(sha):
 
     head = git("rev-parse", "HEAD")
     # The request tagged the tip. Later pushes must not block that release or a rerun of it.
+    # First parents leave out the commits inside a merged pull request.
     git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "https://github.com/" + REPO + ".git",
         "refs/heads/" + BRANCH)
-    require(head == sha and sha in git("rev-list", "FETCH_HEAD").split(), f"Only a commit in {BRANCH} can be uploaded.")
+    require(head == sha and sha in git("rev-list", "--first-parent", "FETCH_HEAD").split(),
+            f"Only a commit {BRANCH} has pointed to can be uploaded.")
 
 
 def apple(phase, key_id, issuer, pem):
