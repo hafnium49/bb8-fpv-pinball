@@ -32,7 +32,7 @@ In [repository environments](https://github.com/hafnium49/bb8-fpv-pinball/settin
 
 ## Release and retry behavior
 
-A request checks both branch workflows and queues the current `ios/be-the-ball-8` commit with a lightweight tag named `ball8-internal-<full commit SHA>`. Only a newly created matching tag runs the protected job. Branch pushes, pull requests and manual workflow runs cannot upload.
+A request checks both `main` workflows and queues the current `main` commit with a lightweight tag named `ball8-internal-<full commit SHA>`. Later pushes to `main` do not block that release or a rerun of it. Only a newly created matching tag runs the protected job. Branch pushes, pull requests and manual workflow runs cannot upload.
 
 The fresh macOS runner assigns the GitHub run number to the archive and uses Apple credentials only in the final step. A rerun matches the app, marketing version, iOS platform, run number and upload date to resume without duplicating the upload. The workflow waits up to 30 minutes for processing. It requires a valid, unexpired, internal-only build with the expected encryption declaration. It checks existing automatic distribution groups before upload and verifies owner membership before assigning the build. It never enables a public link. [Apple's internal tester guide](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
 
@@ -47,6 +47,7 @@ With a signed-in Xcode 26 or later and a new positive build number, run `DEVELOP
 | Cold start and airplane mode | The game opens without a network connection. Follow ball launches without motion permission. |
 | Portrait and both landscape grips | Score and buttons stay clear of the camera cutout and home indicator. Both thumbs work together on each deck. |
 | Gyro look | Turning right looks right. Raising the sightline looks up. Rolling the phone keeps the horizon level. Recenter resets the neutral grip. |
+| Gyro look, turned around | Turn past straight behind, tip the phone down and back up, then turn back to the front. The view stays on the side you turned to. Lower the phone and turn the other way. The view follows that turn. |
 | Rotation and interruptions | Rotation in Gyro look prompts for a new center. A lock, app switch or Control Center releases held controls and pauses the run. Resume preserves the score. |
 | Fallback and accessibility | Unavailable motion offers Follow ball. System Reduce Motion suppresses the spin and flashes. Test minimum and maximum sensitivity. Pinch to enlarge Settings and How to play, drag to read them, then confirm play returns to normal size. |
 | Play and feedback | Try light, full and cancelled launches, fast flips and holds. Check the three ramps, both decks, drains, sound and haptic toggles. |

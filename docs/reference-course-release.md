@@ -19,7 +19,7 @@ The reference's opening projection is reconstructed from its public homography. 
 
 ## Motion and audio
 
-Free balls, contacts and all four flippers use Rapier's fixed 120 Hz simulation and CCD. Ramps and subways use a constrained path rider, matching the reference's approach; ramp speed responds to downhill gravity and friction. Weak shots reverse and roll out without a completion award. Completed paths release the dynamic ball at the measured exit; the sky ramp releases it onto the actual raised deck. Targets disable their own drop collider and reset after three simulation seconds. Pause freezes rider progress and timers. Restart restores flipper angles and releases any held/guided ball.
+Free balls, contacts and all four flippers use Rapier's fixed 120 Hz simulation and CCD. Ramps and subways use a constrained path rider, matching the reference's approach; ramp speed responds to downhill gravity and friction. Weak shots reverse and roll out without a completion award. Completed paths release the dynamic ball at the measured exit; the sky ramp releases it onto the actual raised deck. Every target stays lit and scores nothing more for three simulation seconds after a hit, then resets. Drop targets also disable their collider for that time. Pause freezes rider progress and timers. Restart restores flipper angles and releases any held/guided ball.
 
 The original nonverbal droid voice, music and cabinet mixer remain. New paths produce ascent, bridge and completion reactions, subways produce tunnel reactions, and flipper forecasts account for the upper deck. Spinner clicks no longer announce a completed ramp. Browser audio probes observe actual Web Audio output, accepted voice cues, warnings on both levels, and sustained music/rolling sound.
 

@@ -28,6 +28,8 @@ const rendered = p => p.evaluate(() => new Promise(resolve => requestAnimationFr
   await page.evaluate(() => { window.orbitDebug.headLoss.draw = () => 1; });
   await page.locator('#start').click();
   assert.equal(await page.evaluate(() => window.orbitDebug.sim.phase), 'ready');
+  // Pausing with the mouse must not leave Space on the Pause button.
+  await page.locator('#pause').click(); await page.locator('#resume').click();
   await page.keyboard.down('Space');
   await page.waitForFunction(() => window.orbitDebug.sim.charge > 0, undefined, { timeout: 15000 });
   await page.waitForTimeout(400); await page.keyboard.up('Space');

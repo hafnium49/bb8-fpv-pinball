@@ -2,6 +2,8 @@
 import re
 
 REPO = "hafnium49/bb8-fpv-pinball"
+# Internal builds come from this branch. The ios.yml launcher upload must name it too.
+BRANCH = "main"
 BUNDLE = "com.hafnium49.ball8"
 ENVIRONMENT = "ball8-testflight"
 SECRET = "BALL8_APPLE_SIGNING"

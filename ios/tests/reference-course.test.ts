@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PinballSimulation } from '../src/physics/simulation';
 import { BALL_RADIUS, STEP } from '../src/physics/table';
-import { courseBumpers, courseFlippers, courseGate, courseLaunch, coursePortals, courseRamps, courseSpinners, courseTargets, courseTunnels, deckHeight, pathFrame } from '../src/physics/reference-course';
+import { courseBumpers, courseFlippers, courseGate, courseLaunch, coursePortals, coursePosts, courseRamps, courseSpinners, courseTargets, courseTunnels, deckHeight, pathFrame } from '../src/physics/reference-course';
 import { SoundDirector, flipperWarning } from '../src/ui/sound-director';
 async function sim() { const s = await PinballSimulation.create({ course: 'reference' }); s.start(); s.launch(.5); s.events.length = 0; return s; }
 for (const [index, portal] of coursePortals.entries())
@@ -220,6 +220,63 @@ test('drop banks lower their actual collider, reject repeat awards and reset in 
   finally {
     s.dispose();
   }
+});
+test('stand-up targets score once while lit and score again after three simulation seconds', async () => {
+  const s = await sim();
+  try {
+    for (const [i, face] of [[3, -1], [8, 1]]) {
+      const t = courseTargets[i], length = Math.hypot(t.bx - t.ax, t.bz - t.az);
+      const nx = -(t.bz - t.az) / length * face, nz = (t.bx - t.ax) / length * face;
+      const hits = () => {
+        place(s, (t.ax + t.bx) / 2 + nx * .6, t.y + BALL_RADIUS + .015, (t.az + t.bz) / 2 + nz * .6, -nx * 9, -nz * 9);
+        for (let n = 0; n < 20; n++)
+          s.step();
+        return s.events.filter(e => e.type === 'target' && e.index === i).length;
+      };
+      assert.equal(hits(), 1, `${t.kind} first hit`);
+      assert.equal(hits(), 0, `${t.kind} repeat while lit`);
+      for (let n = 0; n < 380; n++) {
+        place(s, 0, 3, 0, 0, 0);
+        s.step();
+      }
+      assert.equal(s.reference!.targetLit[i], false);
+      assert.equal(hits(), 1, `${t.kind} after its reset`);
+    }
+  } finally { s.dispose(); }
+});
+test('a post reports how hard it was hit and ignores a soft touch', async () => {
+  const s = await sim();
+  try {
+    const post = coursePosts[0];
+    const hit = (speed: number, gap: number) => {
+      place(s, post.x, BALL_RADIUS + .015, post.z + post.radius + BALL_RADIUS + gap, 0, -speed);
+      for (let n = 0; n < 10; n++)
+        s.step();
+      return s.events.filter(e => e.type === 'wall');
+    };
+    const hard = hit(9, .3);
+    assert.equal(hard.length, 1);
+    assert.ok(hard[0].type === 'wall' && hard[0].speed > 8 && hard[0].speed < 10);
+    assert.equal(hit(1, .03).length, 0);
+  } finally { s.dispose(); }
+});
+test('a glancing post hit reports only the speed into the post', async () => {
+  const s = await sim();
+  try {
+    for (const [speed, offset] of [[20, 0], [20, .5], [20, .95], [35, .9], [35, .99]])
+      for (const side of [1, -1]) {
+        // Pass each post on the side away from its slingshot.
+        const post = coursePosts[side > 0 ? 0 : 1], reach = post.radius + BALL_RADIUS;
+        place(s, post.x + side * offset * reach, BALL_RADIUS + .015, post.z + reach * Math.sqrt(1 - offset ** 2) + .4, 0, -speed);
+        let heard = 0;
+        for (let n = 0; n < 6 && !heard; n++) {
+          s.step();
+          for (const e of s.events) if (e.type === 'wall') heard = e.speed;
+        }
+        const into = speed * Math.sqrt(1 - offset ** 2);
+        assert.ok(Math.abs(heard - into) < 1.2, [speed, offset, side, 'into', into.toFixed(1), 'heard', heard.toFixed(1)].join(' '));
+      }
+  } finally { s.dispose(); }
 });
 test('guided motion freezes on pause and resets to a dynamic ball through the three-ball lifecycle', async () => {
   const s = await sim();

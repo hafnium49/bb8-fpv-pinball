@@ -241,13 +241,17 @@ private final class DeviceBridge: NSObject, WKScriptMessageHandler, WKNavigation
         guard !delivering else { return }
         let m = motion.attitude.rotationMatrix
         // The back-facing optical axis in the reference frame is the
-        // transposed attitude applied to (0,0,-1). Discard roll completely.
+        // transposed attitude applied to (0,0,-1). Roll does not change it.
         let yaw = atan2(-m.m31, -m.m32)
         let pitch = asin(max(-1.0, min(1.0, -m.m33)))
-        guard yaw.isFinite, pitch.isFinite else { return }
+        // The level parts of the device x and y axes let the game tell a turn
+        // from tipping the phone over vertical.
+        let axes = [m.m11, m.m12, m.m21, m.m22]
+        guard yaw.isFinite, pitch.isFinite, axes.allSatisfy(\.isFinite) else { return }
+        let values = ([yaw, pitch] + axes).map { "\($0)" }.joined(separator: ",")
         delivering = true
         let token = generation
-        webView.evaluateJavaScript("window.ball8Motion?.(\(token),\(yaw),\(pitch))") { [weak self] _, _ in
+        webView.evaluateJavaScript("window.ball8Motion?.(\(token),\(values))") { [weak self] _, _ in
             guard let self, self.generation == token else { return }
             self.delivering = false
         }

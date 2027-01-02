@@ -52,6 +52,14 @@ let server, browser, activePage;
   await page.locator('#pause').click();
   assert.equal(await page.locator('#music-volume').inputValue(),'100');
   await page.locator('#resume').click();
+  // A mouse or touch press hands the keyboard back to the table, so Space launches.
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'game');
+  if(await page.locator('#sound').isVisible()){await page.locator('#sound').click();await page.locator('#sound').click();}
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'game');
+  // A keyboard user returns to the button they used.
+  await page.locator('#pause').focus();await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'resume');
+  await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'pause');
   await page.keyboard.down('KeyA');await page.keyboard.down('KeyD');
   assert.deepEqual(await page.evaluate(()=>[window.orbitDebug.sim.controls.left,window.orbitDebug.sim.controls.right]),[true,true],'restored pause-button focus blocks flippers');
@@ -80,7 +88,7 @@ let server, browser, activePage;
   const a=bounds.find(r=>r.id==='left'),b=bounds.find(r=>r.id==='launch'),c=bounds.find(r=>r.id==='right');assert.ok(a.x+a.width<=b.x&&b.x+b.width<=c.x,'touch controls overlap');
   assert.equal(await page.locator('[data-camera], #map-wrap, #minimap, #camera-controls').count(),0);
   await page.screenshot({path:`${out}/${width}x${height}.png`});
-  cases.push({viewport:{width,height},bounds,checks:['ordinary button owns Space','toolbar focus preserves letter/arrow flippers','restored pause-button focus preserves flippers','simultaneous keyboard flippers','focused launch hold/release','mixed pointer launch and focused Space flipper stay independent','modal focus/inert/Tab trap','music slider keyboard control/persistence','large score fits','44px action targets','nonoverlapping controls','FPV-only UI']});
+  cases.push({viewport:{width,height},bounds,checks:['ordinary button owns Space','toolbar focus preserves letter/arrow flippers','pointer press on the toolbar returns keyboard focus to the table','restored pause-button focus preserves flippers','simultaneous keyboard flippers','focused launch hold/release','mixed pointer launch and focused Space flipper stay independent','modal focus/inert/Tab trap','music slider keyboard control/persistence','large score fits','44px action targets','nonoverlapping controls','FPV-only UI']});
   console.log(`${width}x${height}: cabinet/input checks pass`);
   await browser.close();browser=undefined;
  }

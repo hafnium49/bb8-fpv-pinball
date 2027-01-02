@@ -6,7 +6,7 @@ import sys
 import webbrowser
 
 import setup_testflight as setup
-from signing_config import ENVIRONMENT, REPO, SECRET, require
+from signing_config import BRANCH, ENVIRONMENT, REPO, SECRET, require
 from build_revision import COMMIT
 
 ACTIONS = f"https://github.com/{REPO}/actions"
@@ -53,8 +53,8 @@ def run():
     require("GH_TOKEN" not in os.environ and "GITHUB_TOKEN" not in os.environ,
             "Sign in on your computer with GitHub CLI. The launcher does not use automation tokens.")
     require(setup.api("user")["login"] == setup.OWNER, "GitHub CLI must be signed in as hafnium49.")
-    require(setup.api(f"repos/{REPO}/git/ref/heads/ios/be-the-ball-8")["object"]["sha"] == COMMIT,
-            "The reviewed iOS commit is no longer current. No changes made.")
+    require(setup.api(f"repos/{REPO}/git/ref/heads/{BRANCH}")["object"]["sha"] == COMMIT,
+            f"The reviewed commit is no longer current on {BRANCH}. No changes made.")
     ready = connected()
     if ready:
         print("The signing connection exists. The existing secret will stay unchanged.")

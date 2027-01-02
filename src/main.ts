@@ -366,6 +366,10 @@ async function boot() {
     $('start').addEventListener('click', () => begin());
     $('resume').addEventListener('click', resume); $('restart').addEventListener('click', () => begin());
     $('pause').addEventListener('click', () => sim.paused ? resume() : showPause());
+    // A mouse or touch press must not leave Space on a toolbar button instead of
+    // the launcher. Keyboard presses (detail 0) keep their focus. Capture runs
+    // before Pause records where focus returns.
+    document.querySelector<HTMLElement>('.topbar')!.addEventListener('click', e => { if (e.detail && sim.phase !== 'intro') $('game').focus(); }, true);
     $('show-controls').addEventListener('click', () => { $('instructions').hidden = !$('instructions').hidden; });
     fullscreenController = setupFullscreen({ game: $('game'), button: $<HTMLButtonElement>('fullscreen'), help: $<HTMLDialogElement>('fullscreen-help'),
       beforeHelp: () => { playInput.clear(); sim.releaseControls(); sim.cancelLaunchCharge(); showPause(); },

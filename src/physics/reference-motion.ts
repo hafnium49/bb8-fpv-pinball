@@ -274,7 +274,7 @@ export class ReferenceMotion {
       events.push({ type: 'ramp', name: 'SPINNER', points: 100 });
     } });
   }
-  collision(handle: number, previousVelocity: Point): GameEvent | undefined {
+  collision(handle: number, previousVelocity: Point, previousPosition: Point): GameEvent | undefined {
     if (this.guided)
       return;
     const flipper = this.flipperHandles.get(handle);
@@ -296,14 +296,30 @@ export class ReferenceMotion {
       if (this.targetLit[i] || this.targetDown[i])
         return;
       this.targetLit[i] = true;
+      this.targetReset[i] = 3;
       if (courseTargets[i].kind.includes('drop')) {
         this.targetDown[i] = true;
         this.targetColliders[i].setEnabled(false);
-        this.targetReset[i] = 3;
       }
       return { type: 'target', index: i, points: courseTargets[i].y > 0 ? 300 : 150 };
     }
-    const speed = Math.abs(previousVelocity.x * (c.nx || 0) + previousVelocity.z * (c.nz || 0));
+    let nx = c.nx || 0, nz = c.nz || 0;
+    if (c.kind === 'post') {
+      // A round post has no fixed face. Its normal runs from its center to the ball.
+      // After the step a fast ball has already left the post, so go back to where it
+      // touched on its way from the last position.
+      const post = coursePosts[c.index!], v = previousVelocity, reach = post.radius + BALL_RADIUS;
+      let dx = previousPosition.x - c.x, dz = previousPosition.z - c.z;
+      const vv = v.x ** 2 + v.z ** 2, along = dx * v.x + dz * v.z;
+      const inside = along ** 2 - vv * (dx ** 2 + dz ** 2 - reach ** 2);
+      const t = vv ? Math.max(0, Math.min(STEP, (-along - Math.sqrt(Math.max(0, inside))) / vv)) : 0;
+      dx += v.x * t;
+      dz += v.z * t;
+      const d = Math.hypot(dx, dz) || 1;
+      nx = dx / d;
+      nz = dz / d;
+    }
+    const speed = Math.abs(previousVelocity.x * nx + previousVelocity.z * nz);
     if (speed > 1.4 || c.kind === 'sling')
       return { type: 'wall', speed: Math.max(speed, c.kick || 0) };
   }

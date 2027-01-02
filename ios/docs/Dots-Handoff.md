@@ -8,7 +8,7 @@
 
 The iOS project includes the offline Night Market game, SwiftUI host, motion controls, feedback, tests and a gated internal TestFlight workflow. The private Dots handoff has the original Codex thread and the restricted Safari playtest. Keep those links in the private copy.
 
-A successful branch or PR run verifies an unsigned device archive, Simulator play and automated checks. It leaves signing and delivery pending. Confirm each stage separately before reporting a TestFlight upload or a physical iPhone result. Keep `main`, the live web game and external testing unchanged during this handoff.
+A successful branch or PR run verifies an unsigned device archive, Simulator play and automated checks. It leaves signing and delivery pending. Confirm each stage separately before reporting a TestFlight upload or a physical iPhone result. Internal builds come from `main`. Keep the live web game and external testing unchanged during this handoff.
 
 ## Next owner action
 
@@ -21,7 +21,7 @@ The [desktop launcher](../setup/README.md) is an alternative on Windows or Linux
 
 ## What Dots does
 
-1. Verify the current head of `ios/be-the-ball-8`, its changes, both successful push workflows and the environment reviewer and tag rules. Check for an existing request before acting. Never request the secret value.
+1. Verify the current head of `main`, its changes, both successful push workflows and the environment reviewer and tag rules. Check for an existing request before acting. Never request the secret value.
 2. With explicit release authorization, queue one lightweight tag `ball8-internal-<full commit SHA>` on that exact reviewed head. Reuse a matching run if present. Send the owner the exact deployment link for approval after verifying the commit. A PR alone cannot authorize an upload.
 3. Watch registration and signing. **Only if the job asks**, have the owner create the record under [Apps → + → New App](https://appstoreconnect.apple.com/apps) using iOS, **Be the Ball 8**, English (U.S.), `com.hafnium49.ball8` and SKU `BALL8-001`. The job waits up to 20 minutes. If that expires, rerun the same job after the record exists.
 4. Verify Apple processing, the internal-only build and the single Account Holder in `Ball8 iPhone Owner`. Record the commit, run link and build number. Keep public links and external testers disabled.
@@ -29,6 +29,6 @@ The [desktop launcher](../setup/README.md) is an alternative on Windows or Linux
 
 ## Reproduce the deliverables
 
-Use the [project instructions](../README.md) for the Xcode project, test suite, design and offline game. The [workflow](../../.github/workflows/ios.yml) produces the Simulator ZIP, screenshot and result. The [setup package](../setup/README.md) is built for the exact reviewed branch commit. Generated archives stay in build artifacts.
+Use the [project instructions](../README.md) for the Xcode project, test suite, design and offline game. The [workflow](../../.github/workflows/ios.yml) produces the Simulator ZIP, screenshot and result. The [setup package](../setup/README.md) is built for the exact reviewed `main` commit. Generated archives stay in build artifacts.
 
 From `ios/`, run `node tools/build-preview.mjs` to reproduce and check the Safari worker at `artifacts/preview/index.mjs`. It serves the same game, icon and notices as the app. Access control belongs to the host. Use an authenticated, owner-only HTTPS site. This build command does not deploy.

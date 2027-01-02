@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from signing_config import BUNDLE, ENVIRONMENT, REPO, SECRET, TAG, require, signing_values
+from signing_config import BRANCH, BUNDLE, ENVIRONMENT, REPO, SECRET, TAG, require, signing_values
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = ROOT / "artifacts/ios/Ball8.xcarchive"
@@ -49,11 +49,17 @@ def check_archive():
     print("Verified internal-only TestFlight export support and device archive for", BUNDLE)
 
 
-def current_commit(sha):
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    remote = subprocess.check_output(["git", "ls-remote", "--exit-code", "https://github.com/" + REPO + ".git",
-                                      "refs/heads/ios/be-the-ball-8"], text=True)
-    require(head == sha == remote.split()[0], "Only the current iOS branch commit can be uploaded.")
+def merged_commit(sha):
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True).strip()
+
+    head = git("rev-parse", "HEAD")
+    # The request tagged the tip. Later pushes must not block that release or a rerun of it.
+    # First parents leave out the commits inside a merged pull request.
+    git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "https://github.com/" + REPO + ".git",
+        "refs/heads/" + BRANCH)
+    require(head == sha and sha in git("rev-list", "--first-parent", "FETCH_HEAD").split(),
+            f"Only a commit {BRANCH} has pointed to can be uploaded.")
 
 
 def apple(phase, key_id, issuer, pem):
@@ -73,12 +79,12 @@ def apple(phase, key_id, issuer, pem):
 
 def upload(value):
     sha = check_release(os.environ)
-    current_commit(sha)
+    merged_commit(sha)
     team, key_id, issuer, pem = signing_values(value)
     if apple("prepare", key_id, issuer, pem) == "resume":
         print("Continuing the same Apple build without uploading it again.")
     else:
-        current_commit(sha)
+        merged_commit(sha)
         export(team, key_id, issuer, pem)
         print("Internal-only build uploaded. Checking Apple processing.")
     apple("finish", key_id, issuer, pem)
