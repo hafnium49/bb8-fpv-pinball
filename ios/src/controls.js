@@ -45,7 +45,6 @@ export class Motion {
   input = (heading, pitch, gen, axes = level(heading, pitch)) => {
     if (gen !== this.gen || ![heading, pitch, ...axes].every(Number.isFinite)) return;
     clearTimeout(this.timer);
-    axes = [...axes, -Math.sin(heading) * Math.cos(pitch), -Math.cos(heading) * Math.cos(pitch)];
     // The iPhone monitors the sensor itself. A long WebGL frame can delay a
     // healthy stream, and browsers may emit events only on orientation changes.
     // Looking straight down makes yaw indeterminate. Keep the last trusted
@@ -65,22 +64,26 @@ export class Motion {
     const gain = this.config.gain / 100;
     const y = this.config.reduce ? 25 : 72,
       p = this.config.reduce ? 7 : 22;
-    // Heading alone cannot tell a turn from tipping the phone over vertical. Count
-    // the turn about the vertical axis from the phone's whole orientation instead.
-    // Past 225 degrees the other way round is clearly shorter. Leaning the phone away
-    // from its centered grip can shift the count by about that angle, so allow for it.
-    const from = this.zero[2];
-    let across = 0,
-      along = 0;
-    for (let i = 0; i < 6; i += 2) {
-      across += axes[i] * from[i + 1] - axes[i + 1] * from[i];
-      along += axes[i] * from[i] + axes[i + 1] * from[i + 1];
-    }
-    this.turned += wrap(Math.atan2(across, along) - this.turned);
-    const lean = Math.acos(Math.max(-1, Math.min(1, Math.hypot(across, along) - 1)));
-    if (Math.abs(this.turned) > (5 / 4) * Math.PI + lean) this.turned -= Math.sign(this.turned) * 2 * Math.PI;
+    // Heading alone cannot tell a turn from tipping the phone over vertical. The
+    // phone's sideways axis can, because tipping does not turn it. Find that axis
+    // in the centered grip, then count how far it has turned since.
+    const [start, , was] = this.zero,
+      across = [Math.cos(start), -Math.sin(start)],
+      onX = was[0] * across[0] + was[1] * across[1],
+      onY = was[2] * across[0] + was[3] * across[1];
+    const aim = Math.atan2(-(onX * axes[1] + onY * axes[3]), onX * axes[0] + onY * axes[2]);
+    this.turned += wrap(aim - start - this.turned);
     if (!vertical) {
-      const turn = this.turned + wrap(heading - this.zero[0] - this.turned);
+      // Past vertical the heading reads backwards, so take whichever end of it is
+      // within a quarter turn of the axis.
+      let turn = this.turned + wrap(2 * (heading - start - this.turned)) / 2;
+      // Past 225 degrees the other way round is clearly shorter. Tipping can move
+      // the heading and rolling the axis, but only a real turn moves both that far.
+      if (Math.min(Math.abs(turn), Math.abs(this.turned)) > (5 / 4) * Math.PI) {
+        const lap = Math.sign(turn) * 2 * Math.PI;
+        this.turned -= lap;
+        turn -= lap;
+      }
       this.yaw = Math.max(-y * RAD, Math.min(y * RAD, turn * gain));
     }
     this.pitch = Math.max(-p * RAD, Math.min(p * RAD, (pitch - this.zero[1]) * gain));

@@ -35,7 +35,7 @@ function tipped(heading, angle, miss) {
     y: mix(cos(a), ahead, -sin(a), down),
   };
 }
-function phone(gain = 100, landscape = false) {
+function phone(gain = 100, landscape = false, grip = -40) {
   const motion = new Motion(
     () => {},
     () => assert.fail('Unexpected gyro error'),
@@ -51,7 +51,7 @@ function phone(gain = 100, landscape = false) {
     ]);
     return motion.yaw / deg;
   };
-  put(upright(0, -40));
+  put(upright(0, grip));
   motion.center();
   return put;
 }
@@ -151,4 +151,57 @@ test('Gyro sweep: browser sensor angles keep the side through a tip past vertica
       for (let b = -50; b <= 50; b++) put(side * start, b);
       assert.ok(put(side * start, 50) > 0, side + ' ' + start);
     }
+});
+
+test('Gyro sweep: rolling never swaps the side, whatever grip was centered', () => {
+  for (const landscape of [false, true])
+    for (const side of [1, -1])
+      for (const grip of [0, -20, -40, -60, -70, -80])
+        for (let at = 90; at <= 220; at += 10)
+          for (const way of [1, -1]) {
+            const put = phone(100, landscape, grip);
+            go(put, side, 0, at, grip);
+            for (const roll of [0, 20, 40, 60, 80, 60, 40, 20, 0])
+              assert.ok(
+                side * put(upright(side * at, grip, way * roll)) > 0,
+                [landscape, side, grip, at, way * roll].join(' '),
+              );
+          }
+});
+
+test('Gyro sweep: the view changes sides at 225 degrees at every tilt', () => {
+  for (const side of [1, -1])
+    for (const grip of [0, -40, -70])
+      for (const low of [20, 0, -40, -60, -80]) {
+        const put = phone(100, false, grip),
+          id = [side, grip, low].join(' ');
+        for (let d = 0; d <= 260; d += 2) {
+          const view = side * put(upright(side * d, low));
+          if (d > 90) assert.ok(d < 225 ? view > 0 : view < 0, id + ' at ' + d);
+        }
+        for (const pitch of [grip, 0, -80, -40])
+          assert.ok(side * put(upright(side * 260, pitch)) < 0, id + ' moved to ' + pitch);
+      }
+});
+
+test('Gyro sweep: random turning, tipping and rolling always ends on the side turned to', () => {
+  let seed = 8;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+    between = (a, b) => a + random() * (b - a);
+  for (let run = 0; run < 1500; run++) {
+    const grip = between(-80, 10),
+      put = phone(100, run % 2 === 1, grip);
+    let now = [0, grip, 0];
+    for (let move = 0; move < 30; move++) {
+      // Turn up to 224 degrees, tip past vertical and roll. Every third move is held level.
+      const next = [between(-224, 224), between(-130, 60), between(-75, 75)];
+      if (move % 3 === 2) [next[1], next[2]] = [between(-75, 30), 0];
+      const steps = Math.ceil(Math.max(...next.map((n, i) => Math.abs(n - now[i]))) / 4);
+      let view = 0;
+      for (let i = 1; i <= steps; i++) view = put(upright(...now.map((n, k) => n + ((next[k] - n) * i) / steps)));
+      now = next;
+      if (move % 3 === 2 && Math.abs(now[0]) > 1)
+        assert.ok(view * now[0] > 0, [run, move, ...now.map(Math.round), 'shows', Math.round(view)].join(' '));
+    }
+  }
 });

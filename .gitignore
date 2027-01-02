@@ -4,3 +4,6 @@ artifacts/
 *.log
 .DS_Store
 __pycache__/
+.env
+.env.*
+*.p8
