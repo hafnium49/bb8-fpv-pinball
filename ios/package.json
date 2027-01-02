@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "build": "tsc --noEmit && node tools/build.mjs",
-    "test": "node --import tsx --test tests/*.test.ts tools/physics.test.mjs",
+    "test": "node --import tsx --test tests/*.test.ts tools/physics.test.mjs tools/gyro-sweep.test.mjs",
     "verify": "npm run build && npm test && npm run test:course && node tools/browser.mjs && node tools/replay.mjs && node tools/offline.mjs",
     "design": "npm run verify && node tools/capture.mjs && node tools/boards.mjs",
     "test:course": "node --import tsx scripts/reference-course-check.ts"

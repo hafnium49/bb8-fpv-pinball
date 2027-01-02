@@ -47,6 +47,7 @@ With a signed-in Xcode 26 or later and a new positive build number, run `DEVELOP
 | Cold start and airplane mode | The game opens without a network connection. Follow ball launches without motion permission. |
 | Portrait and both landscape grips | Score and buttons stay clear of the camera cutout and home indicator. Both thumbs work together on each deck. |
 | Gyro look | Turning right looks right. Raising the sightline looks up. Rolling the phone keeps the horizon level. Recenter resets the neutral grip. |
+| Gyro look, turned around | Turn past straight behind, tip the phone down and back up, then turn back to the front. The view stays on the side you turned to. Lower the phone and turn the other way. The view follows that turn. |
 | Rotation and interruptions | Rotation in Gyro look prompts for a new center. A lock, app switch or Control Center releases held controls and pauses the run. Resume preserves the score. |
 | Fallback and accessibility | Unavailable motion offers Follow ball. System Reduce Motion suppresses the spin and flashes. Test minimum and maximum sensitivity. Pinch to enlarge Settings and How to play, drag to read them, then confirm play returns to normal size. |
 | Play and feedback | Try light, full and cancelled launches, fast flips and holds. Check the three ramps, both decks, drains, sound and haptic toggles. |
