@@ -69,7 +69,9 @@ let enterTime = 0,
   lastCue = 0,
   launchID = null,
   context,
+  outTime = 0,
   record = false;
+const voices = new Set();
 const hands = [new Set(), new Set()];
 function vibrate(type) {
   if (settings.haptics) send('impact', { type });
@@ -78,7 +80,8 @@ function audioReady() {
   if (!settings.sound) return;
   try {
     context ??= new AudioContext();
-    if (context.state === 'suspended') context.resume().catch(() => {});
+    // After a call or Siri, WebKit can report "interrupted" instead of "suspended".
+    if (context.state !== 'running') context.resume().catch(() => {});
   } catch {}
 }
 // Short synthesized contact transients. No backing track or external audio.
@@ -94,6 +97,11 @@ function impact(freq = 220, len = 0.068, shape = 'sine') {
   env.gain.exponentialRampToValueAtTime(0.14, t + 0.003);
   env.gain.exponentialRampToValueAtTime(0.0001, t + len);
   osc.connect(env).connect(context.destination);
+  voices.add(env);
+  osc.onended = () => {
+    env.disconnect();
+    voices.delete(env);
+  };
   osc.start();
   osc.stop(t + len + 0.01);
 }
@@ -164,6 +172,9 @@ function freeze() {
   frameID = 0;
   if (model) model.sim.paused = true;
   view?.suspend();
+  // A suspended tone would otherwise finish when play starts again.
+  voices.forEach((env) => env.disconnect());
+  voices.clear();
   if (context?.state === 'running') context.suspend().catch(() => {});
 }
 function modal(id, html) {
@@ -264,8 +275,14 @@ function help() {
       button('close', 'Got it'),
   );
 }
+// The last ball is out, but the final score is not on screen yet.
+const ending = () => state === 'drop' && model.sim.phase === 'over';
 function pause() {
   if (state === 'home' || state === 'over') return;
+  if (ending()) {
+    completeGame();
+    return;
+  }
   freeze();
   modal(
     'pause',
@@ -298,6 +315,10 @@ const motion = new Motion(
     $('enable').dataset.act = 'calibrate';
   },
   (text) => {
+    if (ending()) {
+      pause();
+      return;
+    }
     if (panel !== 'gyro') calibrate();
     motion.stop();
     $('liveStatus').textContent = text;
@@ -427,9 +448,10 @@ function loop(t) {
     $('score').textContent = fmt(playerScore);
   }
   feedback(sim.events);
-  if (sim.phase === 'draining' && state !== 'drop') {
+  if ((sim.phase === 'draining' || sim.phase === 'over') && state !== 'drop') {
     endInput();
     state = 'drop';
+    outTime = 0;
     toast('BALL OUT', 790);
     $('cue').hidden = true;
     $('flippers').hidden = true;
@@ -457,7 +479,9 @@ function loop(t) {
   if (chargeAt !== null) $('power').style.clipPath = 'inset(0 ' + (100 - 100 * power(t)) + '% 0 0)';
   view.frame(sim, dt, frameMs);
   sim.events.length = 0;
-  if (sim.phase === 'over') {
+  // Match the pause after the first two balls. Without it, a flipper tap could
+  // land on Play again and skip the final score.
+  if (sim.phase === 'over' && (outTime += dt) > 0.9) {
     completeGame();
     return;
   }
@@ -674,6 +698,8 @@ window.addEventListener('resize', () => {
   }
 });
 window.addEventListener('orientationchange', () => {
-  if (motion.active) calibrate();
+  if (!motion.active) return;
+  if (ending()) pause();
+  else calibrate();
 });
 refresh();

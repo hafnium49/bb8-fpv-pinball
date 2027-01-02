@@ -296,14 +296,21 @@ export class ReferenceMotion {
       if (this.targetLit[i] || this.targetDown[i])
         return;
       this.targetLit[i] = true;
+      this.targetReset[i] = 3;
       if (courseTargets[i].kind.includes('drop')) {
         this.targetDown[i] = true;
         this.targetColliders[i].setEnabled(false);
-        this.targetReset[i] = 3;
       }
       return { type: 'target', index: i, points: courseTargets[i].y > 0 ? 300 : 150 };
     }
-    const speed = Math.abs(previousVelocity.x * (c.nx || 0) + previousVelocity.z * (c.nz || 0));
+    let nx = c.nx || 0, nz = c.nz || 0;
+    if (c.kind === 'post') {
+      // A round post has no fixed face. Its normal runs from its center to the ball.
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1;
+      nx = dx / d;
+      nz = dz / d;
+    }
+    const speed = Math.abs(previousVelocity.x * nx + previousVelocity.z * nz);
     if (speed > 1.4 || c.kind === 'sling')
       return { type: 'wall', speed: Math.max(speed, c.kick || 0) };
   }

@@ -117,6 +117,90 @@ test('Gyro motion ignores an initial vertical sightline and stabilizes yaw near 
   assert.ok(Math.abs(sensor.pitch - (22 * Math.PI) / 180) < 1e-8);
   sensor.stop();
 });
+test('Gyro look holds its side past straight behind and recovers after a full turn', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const deg = Math.PI / 180;
+  const turn = (gain, to) => {
+    const sensor = new Motion(
+      () => {},
+      () => assert.fail('Unexpected gyro error'),
+      { reduce: false, gain },
+    );
+    const look = (d) => {
+      // The phone reports a heading from -180 to 180 degrees.
+      sensor.input(Math.atan2(Math.sin(d * deg), Math.cos(d * deg)), 0, 0);
+      return sensor.yaw / deg;
+    };
+    look(0);
+    sensor.center();
+    const seen = {};
+    for (let d = 0; Math.abs(d) <= Math.abs(to); d += Math.sign(to) * 5) seen[d] = look(d);
+    return seen;
+  };
+  for (const side of [1, -1]) {
+    const full = turn(100, side * 360);
+    for (const d of [90, 175, 185, 225])
+      assert.ok(Math.abs(full[side * d] - side * 72) < 1e-6, side * d + ' degrees');
+    assert.ok(Math.abs(full[side * 360]) < 1e-6, 'facing forward again');
+  }
+  const gentle = turn(30, 200);
+  assert.ok(Math.abs(gentle[185] - gentle[175] - 3) < 1e-6);
+});
+test('Gyro look returns to the same side after the phone tips over vertical and back', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const deg = Math.PI / 180;
+  for (const side of [1, -1]) {
+    const sensor = new Motion(
+      () => {},
+      () => assert.fail('Unexpected gyro error'),
+      { reduce: false, gain: 85 },
+    );
+    const look = (d) => {
+      sensor.input(side * d * deg, 0, 0);
+      return (side * sensor.yaw) / deg;
+    };
+    look(0);
+    sensor.center();
+    for (const d of [40, 80, 120]) look(d);
+    // Tipping over reverses the reported heading, then reverses it again.
+    look(-59);
+    look(-62);
+    for (const d of [120, 110, 95]) assert.ok(Math.abs(look(d) - 72) < 1e-6, side * d + ' degrees');
+  }
+});
+test('Gyro look returns to the same side after a slow tip close to straight down and back', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const deg = Math.PI / 180;
+  for (const side of [1, -1])
+    for (const start of [100, 120, 150])
+      for (const miss of [7, 10, 15])
+        for (const lean of [1, -1]) {
+          const sensor = new Motion(
+            () => {},
+            () => assert.fail('Unexpected gyro error'),
+            { reduce: false, gain: 85 },
+          );
+          // Swing the sightline along an arc that passes `miss` degrees beside straight down.
+          const tip = (angle) => {
+            const ahead = Math.sin(angle * deg),
+              beside = lean * Math.cos(angle * deg) * Math.sin(miss * deg),
+              down = Math.cos(angle * deg) * Math.cos(miss * deg);
+            const heading = side * start * deg + Math.atan2(beside, ahead);
+            sensor.input(Math.atan2(Math.sin(heading), Math.cos(heading)), -Math.asin(down), 0);
+          };
+          sensor.input(0, -50 * deg, 0);
+          sensor.center();
+          for (let d = 0; d <= start; d += 5) sensor.input(side * d * deg, -50 * deg, 0);
+          for (let a = 50; a >= -50; a--) tip(a);
+          for (let a = -50; a <= 50; a++) tip(a);
+          sensor.input(side * start * deg, -50 * deg, 0);
+          const view = (side * sensor.yaw) / deg;
+          assert.ok(Math.abs(view - 72) < 1e-6, [side * start, miss, lean, view].join(' '));
+        }
+});
 test('A phone rotated about its optical axis keeps the calibrated view', async () => {
   global.window = { removeEventListener() {} };
   const { Motion } = await import('../src/controls.js');

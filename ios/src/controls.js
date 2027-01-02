@@ -8,6 +8,7 @@ export class Motion {
   active = false;
   yaw = 0;
   pitch = 0;
+  turn = 0;
   gen = 0;
   sample = null;
   zero = null;
@@ -20,7 +21,7 @@ export class Motion {
   stop() {
     this.gen++;
     this.active = false;
-    this.yaw = this.pitch = 0;
+    this.yaw = this.pitch = this.turn = 0;
     this.sample = this.zero = null;
     clearTimeout(this.timer);
     window.removeEventListener('deviceorientation', this.browser);
@@ -29,7 +30,7 @@ export class Motion {
   center() {
     if (!this.sample) return false;
     this.zero = this.sample;
-    this.yaw = this.pitch = 0;
+    this.yaw = this.pitch = this.turn = 0;
     this.active = true;
     return true;
   }
@@ -54,7 +55,19 @@ export class Motion {
     const gain = this.config.gain / 100;
     const y = this.config.reduce ? 25 : 72,
       p = this.config.reduce ? 7 : 22;
-    this.yaw = Math.max(-y * RAD, Math.min(y * RAD, wrap(heading - this.zero[0]) * gain));
+    let turn = wrap(heading - this.zero[0]);
+    // Past straight behind, keep the same side for another quarter turn so the
+    // view does not swing across. Within 30 degrees of vertical, tipping the phone
+    // sweeps or reverses the heading without a turn, so use the nearest angle.
+    const onward = turn - Math.sign(turn) * 2 * Math.PI;
+    if (
+      Math.abs(pitch) < Math.PI / 3 &&
+      Math.abs(onward) < 1.5 * Math.PI &&
+      Math.abs(onward - this.turn) < Math.PI / 2
+    )
+      turn = onward;
+    this.turn = turn;
+    this.yaw = Math.max(-y * RAD, Math.min(y * RAD, turn * gain));
     this.pitch = Math.max(-p * RAD, Math.min(p * RAD, (pitch - this.zero[1]) * gain));
   };
   browser = (e) => {
