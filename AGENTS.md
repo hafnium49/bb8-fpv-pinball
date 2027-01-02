@@ -12,7 +12,7 @@ For visible changes, launch the app and inspect screenshots in both desktop and 
 
 Some files exist in both versions and must stay identical. `tests/shared-copies.test.ts` lists and checks them, so change both copies together. If a pair should differ on purpose, take it off that list.
 
-Gyro look remembers which side the player turned to only from 135 to 225 degrees. Elsewhere the nearest side is right. Near vertical, a tilt and a turn give similar readings, so a rule that works for a few chosen angles often fails at others. `ios/tools/gyro-sweep.test.mjs` tries the whole range and must pass after any change to `Motion` in `ios/src/controls.js`.
+Gyro look counts how far the phone has turned about the vertical axis, using its whole orientation (`turned` in `ios/src/controls.js`). Do not go back to guessing the side from heading and tilt, which look the same for a turn and a tip near vertical. `ios/tools/gyro-sweep.test.mjs` moves a simulated phone through the whole range and must pass after any change to `Motion` or to the values `Ball8App.swift` sends.
 
 ## Fixing problems
 

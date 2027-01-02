@@ -329,8 +329,8 @@ const motion = new Motion(
   },
   settings,
 );
-window.ball8Motion = (gen, yaw, pitch) => {
-  if (motion.gen === gen) motion.input(yaw, pitch, gen);
+window.ball8Motion = (gen, yaw, pitch, ...axes) => {
+  if (motion.gen === gen) motion.input(yaw, pitch, gen, axes.length ? axes : undefined);
 };
 window.ball8MotionError = (gen) => {
   if (gen === motion.gen) motion.onError('Motion unavailable. Try again or use Follow ball.');

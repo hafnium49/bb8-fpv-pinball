@@ -1,84 +1,154 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-// Hand-picked angles missed a wrong side in four versions of the Gyro look rule.
-// These sweeps try every start, tilt path and direction instead.
+// Hand-picked angles missed a wrong side in several versions of Gyro look.
+// These sweeps move a whole simulated phone through every start, tilt and roll.
 globalThis.window = { removeEventListener() {} };
 const { Motion } = await import('../src/controls.js');
 const deg = Math.PI / 180,
-  wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  { sin, cos } = Math;
+const mix = (a, u, b, v) => u.map((n, i) => a * n + b * v[i]);
 
-function sensor(gain, side) {
+// World axes are right, ahead and up at heading 0. Heading turns clockwise.
+function upright(heading, pitch, roll = 0) {
+  const [h, p, r] = [heading * deg, pitch * deg, roll * deg];
+  const right = [cos(h), -sin(h), 0],
+    up = [-sin(h) * sin(p), -cos(h) * sin(p), cos(p)];
+  return {
+    forward: [sin(h) * cos(p), cos(h) * cos(p), sin(p)],
+    x: mix(cos(r), right, -sin(r), up),
+    y: mix(sin(r), right, cos(r), up),
+  };
+}
+// Swing the phone down through a point `miss` degrees beside straight down.
+// A negative angle is past vertical, with the top of the phone below level.
+function tipped(heading, angle, miss) {
+  const h = heading * deg,
+    a = angle * deg,
+    m = miss * deg;
+  const ahead = [sin(h), cos(h), 0],
+    right = [cos(h), -sin(h), 0],
+    down = mix(sin(m), right, -cos(m), [0, 0, 1]);
+  return {
+    forward: mix(sin(a), ahead, cos(a), down),
+    x: mix(cos(m), right, sin(m), [0, 0, 1]),
+    y: mix(cos(a), ahead, -sin(a), down),
+  };
+}
+function phone(gain = 100, landscape = false) {
   const motion = new Motion(
     () => {},
     () => assert.fail('Unexpected gyro error'),
     { gain, reduce: false },
   );
-  // Heading and pitch in degrees; a positive result is the side the player turned to.
-  const look = (heading, pitch) => {
-    motion.input(wrap(side * heading * deg), pitch * deg, 0);
-    return (side * motion.yaw) / deg;
+  const put = ({ forward: f, x, y }) => {
+    const [a, b] = landscape ? [y.map((n) => -n), x] : [x, y];
+    motion.input(Math.atan2(f[0], f[1]), Math.asin(Math.max(-1, Math.min(1, f[2]))), 0, [
+      a[0],
+      a[1],
+      b[0],
+      b[1],
+    ]);
+    return motion.yaw / deg;
   };
-  look(0, -40);
+  put(upright(0, -40));
   motion.center();
-  return look;
+  return put;
 }
+const go = (put, side, from, to, pitch, roll) => {
+  const step = Math.sign(to - from) * 2;
+  for (let d = from; step > 0 ? d <= to : d >= to; d += step) put(upright(side * d, pitch, roll));
+};
 
-test('Gyro sweep: tipping over vertical and back never leaves the wrong side', () => {
-  const wrong = [];
-  for (const gain of [50, 85, 130])
-    for (const side of [1, -1])
-      for (let start = 60; start <= 222; start += 2)
-        for (let miss = 1; miss < 30; miss += 2)
-          for (const lean of [1, -1])
+test('Gyro sweep: tipping over vertical and back always returns to the same side', () => {
+  for (const landscape of [false, true])
+    for (const gain of [50, 85, 130])
+      for (const side of [1, -1])
+        for (let start = 60; start <= 222; start += 3)
+          for (let miss = -30; miss <= 30; miss += 3)
             for (const end of [35, 50]) {
-              const look = sensor(gain, side);
-              for (let d = 0; d <= start; d += 2) look(d, -40);
-              // Passing 225 degrees, or facing the other side, at a normal tilt is a real turn.
-              let turned = false;
-              const tip = (a) => {
-                const off =
-                    Math.atan2(
-                      lean * Math.cos(a * deg) * Math.sin(miss * deg),
-                      Math.sin(a * deg),
-                    ) / deg,
-                  pitch = -Math.asin(Math.cos(a * deg) * Math.cos(miss * deg)) / deg,
-                  at = wrap((start + off) * deg) / deg;
-                if (Math.abs(pitch) < 60)
-                  turned ||= (a > 0 && start + off >= 225) || (at < -105 && at > -135);
-                look(start + off, pitch);
-              };
-              for (let a = end; a >= -end; a--) tip(a);
-              for (let a = -end; a <= end; a++) tip(a);
-              const id = [gain, side, start, miss, lean, end].join(' ');
-              if (look(start, -40) <= 0 && !turned) wrong.push('after the tip: ' + id);
-              for (let d = Math.min(start, 134); d >= 20; d--)
-                if (look(d, -40) <= 0) {
-                  wrong.push('turned back to ' + d + ': ' + id);
-                  break;
-                }
+              const put = phone(gain, landscape);
+              go(put, side, 0, start, -40);
+              const before = put(upright(side * start, -40));
+              for (let a = end; a >= -end; a--) put(tipped(side * start, a, miss));
+              for (let a = -end; a <= end; a++) put(tipped(side * start, a, miss));
+              const id = [landscape, gain, side, start, miss, end].join(' ');
+              assert.ok(side * before > 0, 'before the tip: ' + id);
+              assert.ok(Math.abs(put(upright(side * start, -40)) - before) < 1e-6, 'after the tip: ' + id);
             }
-  assert.equal(wrong.length, 0, wrong.length + ' wrong, first ' + wrong[0]);
 });
 
 test('Gyro sweep: wobbling in place never swings the view', () => {
   for (const side of [1, -1])
-    for (let at = 90; at <= 215; at += 5) {
-      const look = sensor(85, side);
-      for (let d = 0; d <= at; d++) look(d, -40);
-      for (let k = 0; k < 40; k++)
-        assert.ok(look(at + (k % 2 ? -3 : 3), -40) > 0, side + ' wobbling at ' + at);
-    }
+    for (const pitch of [-10, -40, -65, -80])
+      for (const roll of [0, 40, -40])
+        for (let at = 90; at <= 215; at += 5) {
+          const put = phone(85);
+          go(put, side, 0, at, pitch, roll);
+          for (let k = 0; k < 40; k++)
+            assert.ok(
+              side * put(upright(side * (at + (k % 2 ? -3 : 3)), pitch, roll)) > 0,
+              [side, pitch, roll, at].join(' '),
+            );
+        }
+});
+
+test('Gyro sweep: raising, lowering or rolling the phone never swaps the side', () => {
+  for (const side of [1, -1])
+    for (const from of [-10, -40, -62, -80])
+      for (let at = 90; at <= 220; at += 5) {
+        const put = phone();
+        go(put, side, 0, at, from);
+        for (const pitch of [-80, -58, -40, 0, 30, -40, -62])
+          assert.ok(side * put(upright(side * at, pitch)) > 0, [side, from, at, pitch].join(' '));
+        if (at <= 215)
+          for (const roll of [20, 45, 20, 0, -20, -45, -20, 0])
+            assert.ok(side * put(upright(side * at, -40, roll)) > 0, [side, from, at, 'roll', roll].join(' '));
+      }
 });
 
 test('Gyro sweep: an earlier look one way never decides a later turn the other way', () => {
   for (const side of [1, -1])
-    for (let first = 30; first <= 170; first += 10)
-      for (const low of [-40, -58, -62, -70, -80]) {
-        const look = sensor(100, side);
-        for (let d = 0; d <= first; d += 2) look(d, -40);
-        for (let d = first; d >= 0; d -= 2) look(d, -40);
-        for (let d = 0; d >= -178; d -= 2)
-          if (look(d, low) >= 0 && d < 0) assert.fail([side, first, low, d].join(' '));
-      }
+    for (let first = 30; first <= 210; first += 10)
+      for (const dip of [-40, -65, -80])
+        for (const low of [-40, -58, -62, -80]) {
+          const put = phone();
+          go(put, side, 0, first, -40);
+          go(put, side, first, 0, dip);
+          put(upright(0, -40));
+          for (let d = 2; d <= 214; d += 2)
+            assert.ok(side * put(upright(-side * d, low)) < 0, [side, first, dip, low, d].join(' '));
+          assert.ok(side * put(upright(-side * 214, -40)) < 0, 'raised again: ' + [side, first, dip, low].join(' '));
+        }
+});
+
+test('Gyro sweep: a full turn arrives back at the front', () => {
+  for (const side of [1, -1])
+    for (const pitch of [-10, -40, -65]) {
+      const put = phone();
+      for (let turns = 0; turns < 3; turns++) go(put, side, 0, 360, pitch);
+      assert.ok(Math.abs(put(upright(0, -40))) < 1e-6, side + ' ' + pitch);
+      assert.ok(Math.abs(put(upright(20, -40)) - 20) < 1e-6, side + ' ' + pitch);
+    }
+});
+
+test('Gyro sweep: browser sensor angles keep the side through a tip past vertical', () => {
+  for (const side of [1, -1])
+    for (let start = 60; start <= 220; start += 5) {
+      const motion = new Motion(
+        () => {},
+        () => assert.fail('Unexpected gyro error'),
+        { gain: 100, reduce: false },
+      );
+      const put = (turn, beta) => {
+        motion.browser({ alpha: (720 - turn) % 360, beta, gamma: 0 });
+        return (side * motion.yaw) / deg;
+      };
+      put(0, 50);
+      motion.center();
+      for (let d = 0; d <= start; d += 5) put(side * d, 50);
+      for (let b = 50; b >= -50; b--) put(side * start, b);
+      for (let b = -50; b <= 50; b++) put(side * start, b);
+      assert.ok(put(side * start, 50) > 0, side + ' ' + start);
+    }
 });
