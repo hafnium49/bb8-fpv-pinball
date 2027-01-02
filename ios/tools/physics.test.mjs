@@ -140,7 +140,7 @@ test('Gyro look holds its side past straight behind and recovers after a full tu
   };
   for (const side of [1, -1]) {
     const full = turn(100, side * 360);
-    for (const d of [90, 175, 185, 205])
+    for (const d of [90, 175, 185, 220])
       assert.ok(Math.abs(full[side * d] - side * 72) < 1e-6, side * d + ' degrees');
     assert.ok(Math.abs(full[side * 360]) < 1e-6, 'facing forward again');
   }
@@ -175,7 +175,7 @@ test('Gyro look shows the correct side on the way back from past straight behind
           assert.ok(Math.abs(look(peak, pitch) - 72) < 1e-6, side * peak + ' at pitch ' + pitch);
       for (let d = peak; d >= 90; d--) {
         const view = look(d);
-        if (tilt || d < 150) assert.ok(Math.abs(view - 72) < 1e-6, side * peak + ' back to ' + d);
+        if (tilt || d < 135) assert.ok(Math.abs(view - 72) < 1e-6, side * peak + ' back to ' + d);
       }
     }
 });
@@ -207,7 +207,7 @@ test('Gyro look returns to the same side after a slow tip close to straight down
   const { Motion } = await import('../src/controls.js');
   const deg = Math.PI / 180;
   for (const side of [1, -1])
-    for (let start = 90; start < 180; start += 5)
+    for (let start = 90; start <= 185; start += 5)
       for (const miss of [2, 7, 10, 15])
         for (const lean of [1, -1]) {
           const sensor = new Motion(
@@ -231,6 +231,11 @@ test('Gyro look returns to the same side after a slow tip close to straight down
           sensor.input(side * start * deg, -50 * deg, 0);
           const view = (side * sensor.yaw) / deg;
           assert.ok(Math.abs(view - 72) < 1e-6, [side * start, miss, lean, view].join(' '));
+          for (let d = start; d >= 90; d -= 5) {
+            const heading = side * d * deg;
+            sensor.input(Math.atan2(Math.sin(heading), Math.cos(heading)), -50 * deg, 0);
+            assert.ok(Math.abs((side * sensor.yaw) / deg - 72) < 1e-6, side * start + ' back to ' + d);
+          }
         }
 });
 test('A phone rotated about its optical axis keeps the calibrated view', async () => {
