@@ -267,6 +267,25 @@ test('Gyro sweep: rolling over while raising or lowering the phone keeps the vie
             }
 });
 
+test('Gyro sweep: rolling over after raising or lowering the phone does not move the view', () => {
+  for (const side of [1, -1])
+    for (const grip of [-75, -45, -20, 0])
+      for (const held of [-75, -60, -30, 0, 23, 50])
+        for (let at = 0; at <= 220; at += 20)
+          for (const way of [1, -1]) {
+            const put = phone(100, false, grip),
+              d = side * at;
+            go(put, side, 0, at, grip);
+            for (let i = 1; i <= 30; i++) put(upright(d, grip + ((held - grip) * i) / 30));
+            const before = put(upright(d, held));
+            for (const roll of [20, 40, 60, 80, 95, 110, 130, 110, 95, 80, 60, 40, 20, 0])
+              assert.ok(
+                Math.abs(put(upright(d, held, way * roll)) - before) < 1e-6,
+                [side, grip, held, at, way * roll].join(' '),
+              );
+          }
+});
+
 test('Gyro sweep: random turning with rolls past a quarter turn ends on the side turned to', () => {
   let seed = 21;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,

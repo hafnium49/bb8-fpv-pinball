@@ -16,6 +16,7 @@ export class Motion {
   pitch = 0;
   turned = 0;
   last = 0;
+  held = 0;
   rolled = false;
   gen = 0;
   sample = null;
@@ -90,10 +91,12 @@ export class Motion {
     // A lean shifts that count, so take the exact angle from the heading. Once the
     // heading and the sideways axis point opposite ways, the phone was either tipped
     // past vertical, which turns the heading round, or rolled over, which turns the
-    // axis round. A rolling phone stays nearer its centered tilt than straight down.
+    // axis round. A rolling phone stays nearer the tilt it had before it began to
+    // lean than straight up or down.
     const apart = Math.abs(wrap(heading - aim)),
       reversed = apart > Math.PI / 2;
-    if (!reversed) this.rolled = Math.abs(pitch - this.zero[1]) < Math.PI / 2 - Math.abs(pitch);
+    if (apart < Math.PI / 9) this.held = pitch;
+    if (!reversed) this.rolled = Math.abs(pitch - this.held) < Math.PI / 2 - Math.abs(pitch);
     if (!vertical) {
       const behind = (5 / 4) * Math.PI;
       let turn;
