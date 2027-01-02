@@ -260,6 +260,24 @@ test('a post reports how hard it was hit and ignores a soft touch', async () => 
     assert.equal(hit(1, .03).length, 0);
   } finally { s.dispose(); }
 });
+test('a glancing post hit reports only the speed into the post', async () => {
+  const s = await sim();
+  try {
+    for (const [speed, offset] of [[20, 0], [20, .5], [20, .95], [35, .9], [35, .99]])
+      for (const side of [1, -1]) {
+        // Pass each post on the side away from its slingshot.
+        const post = coursePosts[side > 0 ? 0 : 1], reach = post.radius + BALL_RADIUS;
+        place(s, post.x + side * offset * reach, BALL_RADIUS + .015, post.z + reach * Math.sqrt(1 - offset ** 2) + .4, 0, -speed);
+        let heard = 0;
+        for (let n = 0; n < 6 && !heard; n++) {
+          s.step();
+          for (const e of s.events) if (e.type === 'wall') heard = e.speed;
+        }
+        const into = speed * Math.sqrt(1 - offset ** 2);
+        assert.ok(Math.abs(heard - into) < 1.2, [speed, offset, side, 'into', into.toFixed(1), 'heard', heard.toFixed(1)].join(' '));
+      }
+  } finally { s.dispose(); }
+});
 test('guided motion freezes on pause and resets to a dynamic ball through the three-ball lifecycle', async () => {
   const s = await sim();
   try {

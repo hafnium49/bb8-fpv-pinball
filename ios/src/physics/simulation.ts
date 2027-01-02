@@ -198,7 +198,7 @@ export class PinballSimulation {
       const other = a === this.ballCollider.handle ? b : b === this.ballCollider.handle ? a : undefined;
       if (other === undefined) return;
       if (this.reference) {
-        const event = this.reference.collision(other, previousVelocity);
+        const event = this.reference.collision(other, previousVelocity, previousPosition);
         if (event) { this.events.push(event); if ('points' in event) this.score += event.points; }
         return;
       }

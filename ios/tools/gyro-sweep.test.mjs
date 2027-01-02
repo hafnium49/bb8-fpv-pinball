@@ -56,7 +56,7 @@ function phone(gain = 100, landscape = false, grip = -40) {
   return put;
 }
 const go = (put, side, from, to, pitch, roll) => {
-  const step = Math.sign(to - from) * 2;
+  const step = to < from ? -2 : 2;
   for (let d = from; step > 0 ? d <= to : d >= to; d += step) put(upright(side * d, pitch, roll));
 };
 
@@ -204,4 +204,41 @@ test('Gyro sweep: random turning, tipping and rolling always ends on the side tu
         assert.ok(view * now[0] > 0, [run, move, ...now.map(Math.round), 'shows', Math.round(view)].join(' '));
     }
   }
+});
+
+test('Gyro sweep: rolling the phone all the way over does not move the view', () => {
+  for (const side of [1, -1])
+    for (const grip of [20, 0, -5, -20, -40, -60, -75])
+      for (let at = 0; at <= 220; at += 20)
+        for (const way of [1, -1])
+          for (const step of [1, 5]) {
+            const put = phone(100, false, grip);
+            go(put, side, 0, at, grip);
+            const before = put(upright(side * at, grip));
+            const check = (roll) =>
+              assert.ok(
+                Math.abs(put(upright(side * at, grip, way * roll)) - before) < 1e-6,
+                [side, grip, at, way * roll, step].join(' '),
+              );
+            for (let roll = 0; roll <= 180; roll += step) check(roll);
+            for (let roll = 180; roll >= 0; roll -= step) check(roll);
+          }
+});
+
+test('Gyro sweep: turning works while the phone is held rolled a quarter turn or more', () => {
+  for (const side of [1, -1])
+    for (const grip of [-10, -40, -60])
+      for (const roll of [88, 90, 92, 120]) {
+        const put = phone(100, false, grip);
+        for (let r = 0; r <= roll; r += 2) put(upright(0, grip, r));
+        for (let turns = 0; turns < 2; turns++) {
+          for (let d = 0; d <= 200; d += 2) {
+            // A hand is never still, so let the roll waver across the quarter turn.
+            const view = side * put(upright(side * d, grip, roll + Math.sin(d) * 3));
+            assert.ok(Math.abs(view - (turns && d < 100 ? view : Math.min(72, d))) < 1e-6, [side, grip, roll, turns, d, Math.round(view)].join(' '));
+          }
+          for (let d = 200; d <= 360; d += 2) put(upright(side * d, grip, roll));
+          assert.ok(Math.abs(put(upright(0, grip, roll))) < 1e-6, [side, grip, roll, 'front'].join(' '));
+        }
+      }
 });
