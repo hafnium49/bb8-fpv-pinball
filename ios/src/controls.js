@@ -16,7 +16,6 @@ export class Motion {
   pitch = 0;
   turned = 0;
   last = 0;
-  aim = 0;
   rolled = false;
   gen = 0;
   sample = null;
@@ -39,7 +38,6 @@ export class Motion {
   center() {
     if (!this.sample) return false;
     this.zero = this.sample;
-    this.aim = this.sample[0];
     this.yaw = this.pitch = this.turned = this.last = 0;
     this.active = true;
     return true;
@@ -76,31 +74,39 @@ export class Motion {
       onX = grip[0] * across[0] + grip[1] * across[1],
       onY = grip[2] * across[0] + grip[3] * across[1];
     const aim = Math.atan2(-(onX * axes[1] + onY * axes[3]), onX * axes[0] + onY * axes[2]);
-    // The axis can flip in one step when a level phone rolls past a quarter turn.
-    // Count on from the last view then.
-    const base = Math.abs(wrap(aim - this.aim)) > Math.PI / 2 ? this.last : this.turned;
-    this.turned = base + wrap(aim - start - base);
-    this.aim = aim;
-    // Once the heading and the axis point opposite ways, the phone was either tipped
+    // Count the turn about the vertical from the phone's whole rotation since it was
+    // centered. Every measure of a turn fails somewhere. This one fails only when the
+    // phone is exactly upside down from its grip, so the count is never lost.
+    const back = [-Math.sin(heading) * Math.cos(pitch), -Math.cos(heading) * Math.cos(pitch)],
+      now = [...axes, ...back],
+      from = [...grip, -Math.sin(start) * Math.cos(this.zero[1]), -Math.cos(start) * Math.cos(this.zero[1])];
+    let sine = 0,
+      cosine = 0;
+    for (let i = 0; i < 6; i += 2) {
+      sine += now[i] * from[i + 1] - now[i + 1] * from[i];
+      cosine += now[i] * from[i] + now[i + 1] * from[i + 1];
+    }
+    if (Math.hypot(sine, cosine) > 0.01) this.turned += wrap(Math.atan2(sine, cosine) - this.turned);
+    // A lean shifts that count, so take the exact angle from the heading. Once the
+    // heading and the sideways axis point opposite ways, the phone was either tipped
     // past vertical, which turns the heading round, or rolled over, which turns the
-    // axis round. Both can end in the same position, so decide on the way there. A
-    // rolling phone stays nearer its centered tilt than straight up or down.
-    const apart = Math.abs(wrap(heading - aim));
-    if (apart <= Math.PI / 2)
-      this.rolled = Math.abs(pitch - this.zero[1]) < Math.PI / 2 - Math.abs(pitch);
+    // axis round. A rolling phone stays nearer its centered tilt than straight down.
+    const apart = Math.abs(wrap(heading - aim)),
+      reversed = apart > Math.PI / 2;
+    if (!reversed) this.rolled = Math.abs(pitch - this.zero[1]) < Math.PI / 2 - Math.abs(pitch);
     if (!vertical) {
       const behind = (5 / 4) * Math.PI;
       let turn;
-      if (apart > Math.PI / 2 && this.rolled) {
+      if (reversed && this.rolled) {
         turn = this.last + wrap(heading - start - this.last);
         if (Math.abs(turn) > behind) turn -= Math.sign(turn) * 2 * Math.PI;
       } else {
-        // Past vertical the heading reads backwards, so take whichever end of it is
-        // within a quarter turn of the axis.
-        turn = this.turned + wrap(2 * (heading - start - this.turned)) / 2;
+        const near = reversed ? heading + Math.PI : heading;
+        turn = this.turned + wrap(near - start - this.turned);
         // Past 225 degrees the other way round is clearly shorter. Tipping can move
         // the heading and rolling the axis, but only a real turn moves both that far.
-        if (apart < Math.PI / 2 && Math.min(Math.abs(turn), Math.abs(this.turned)) > behind) {
+        const side = turn + wrap(aim - near);
+        if (!reversed && Math.min(Math.abs(turn), Math.abs(side)) > behind) {
           const lap = Math.sign(turn) * 2 * Math.PI;
           this.turned -= lap;
           turn -= lap;

@@ -242,3 +242,47 @@ test('Gyro sweep: turning works while the phone is held rolled a quarter turn or
         }
       }
 });
+
+test('Gyro sweep: rolling over while raising or lowering the phone keeps the view', () => {
+  const move = (put, d, a, b) => {
+    for (let i = 1; i <= 25; i++) put(upright(d, ...a.map((n, k) => n + ((b[k] - n) * i) / 25)));
+  };
+  for (const side of [1, -1])
+    for (const grip of [-50, -40, -20, 0])
+      for (let at = 0; at <= 220; at += 20)
+        for (const raised of [-30, 0, 30])
+          for (const roll of [95, 100, 130, 170])
+            for (const way of [1, -1]) {
+              const put = phone(100, false, grip),
+                d = side * at;
+              go(put, side, 0, at, grip);
+              const before = put(upright(d, grip));
+              move(put, d, [grip, 0], [raised, 0]);
+              move(put, d, [raised, 0], [raised, way * roll]);
+              move(put, d, [raised, way * roll], [grip, 0]);
+              assert.ok(
+                Math.abs(put(upright(d, grip)) - before) < 1e-6,
+                [side, grip, at, raised, way * roll].join(' '),
+              );
+            }
+});
+
+test('Gyro sweep: random turning with rolls past a quarter turn ends on the side turned to', () => {
+  let seed = 21;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+    between = (a, b) => a + random() * (b - a);
+  for (let run = 0; run < 1500; run++) {
+    const grip = between(-50, 10),
+      put = phone(100, run % 2 === 1, grip);
+    let now = [0, grip, 0];
+    for (let move = 0; move < 30; move++) {
+      const next = [between(-224, 224), between(-50, 40), move % 3 === 2 ? 0 : between(-130, 130)];
+      const steps = Math.ceil(Math.max(...next.map((n, i) => Math.abs(n - now[i]))) / 4);
+      let view = 0;
+      for (let i = 1; i <= steps; i++) view = put(upright(...now.map((n, k) => n + ((next[k] - n) * i) / steps)));
+      now = next;
+      if (move % 3 === 2 && Math.abs(now[0]) > 1)
+        assert.ok(view * now[0] > 0, [run, move, ...now.map(Math.round), 'shows', Math.round(view)].join(' '));
+    }
+  }
+});
