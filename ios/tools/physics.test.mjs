@@ -207,8 +207,8 @@ test('Gyro look returns to the same side after a slow tip close to straight down
   const { Motion } = await import('../src/controls.js');
   const deg = Math.PI / 180;
   for (const side of [1, -1])
-    for (const start of [100, 120, 150])
-      for (const miss of [7, 10, 15])
+    for (let start = 90; start < 180; start += 5)
+      for (const miss of [2, 7, 10, 15])
         for (const lean of [1, -1]) {
           const sensor = new Motion(
             () => {},

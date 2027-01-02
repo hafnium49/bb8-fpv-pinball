@@ -9,6 +9,7 @@ export class Motion {
   yaw = 0;
   pitch = 0;
   turn = 0;
+  steady = true;
   gen = 0;
   sample = null;
   zero = null;
@@ -58,10 +59,13 @@ export class Motion {
     let turn = wrap(heading - this.zero[0]);
     // Keep the same side until 30 degrees past straight behind, so the view does
     // not flicker across. Within 30 degrees of vertical, tipping the phone sweeps
-    // or reverses the heading without a turn, so never start that overlap there.
+    // or reverses the heading without a turn. Do not start that overlap there, or
+    // afterwards until the phone has faced away from straight behind again.
+    if (Math.abs(pitch) >= Math.PI / 3) this.steady = false;
+    else if (Math.abs(turn) < (5 / 6) * Math.PI) this.steady = true;
     const onward = turn - Math.sign(turn) * 2 * Math.PI;
     if (
-      (Math.abs(pitch) < Math.PI / 3 || Math.abs(this.turn) > Math.PI) &&
+      (this.steady || Math.abs(this.turn) > Math.PI) &&
       Math.abs(onward) < (7 / 6) * Math.PI &&
       Math.abs(onward - this.turn) < Math.PI / 2
     )
