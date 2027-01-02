@@ -179,6 +179,35 @@ test('Gyro look shows the correct side on the way back from past straight behind
       }
     }
 });
+test('Gyro look forgets an earlier side before a turn the other way with the phone lowered', async () => {
+  global.window = { removeEventListener() {} };
+  const { Motion } = await import('../src/controls.js');
+  const deg = Math.PI / 180;
+  for (const side of [1, -1])
+    for (const [back, low, raise] of [
+      [-40, -65, true],
+      [-58, -62, true],
+      [-65, -65, false],
+    ]) {
+      const sensor = new Motion(
+        () => {},
+        () => assert.fail('Unexpected gyro error'),
+        { reduce: false, gain: 100 },
+      );
+      const look = (d, pitch) => {
+        sensor.input(side * d * deg, pitch * deg, 0);
+        return (side * sensor.yaw) / deg;
+      };
+      look(0, -40);
+      sensor.center();
+      for (let d = 0; d <= 110; d += 2) look(d, -40);
+      for (let d = 110; d >= 0; d -= 2) look(d, back);
+      for (let d = 0; d >= -178; d -= 2)
+        if (d <= -72) assert.ok(Math.abs(look(d, low) + 72) < 1e-6, [side, back, low, d].join(' '));
+        else look(d, low);
+      if (raise) assert.ok(Math.abs(look(-178, -40) + 72) < 1e-6, 'raised again');
+    }
+});
 test('Gyro look returns to the same side after the phone tips over vertical and back', async () => {
   global.window = { removeEventListener() {} };
   const { Motion } = await import('../src/controls.js');

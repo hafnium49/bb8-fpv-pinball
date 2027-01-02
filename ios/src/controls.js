@@ -9,6 +9,8 @@ export class Motion {
   yaw = 0;
   pitch = 0;
   side = 0;
+  last = 0;
+  tipped = false;
   gen = 0;
   sample = null;
   zero = null;
@@ -21,7 +23,8 @@ export class Motion {
   stop() {
     this.gen++;
     this.active = false;
-    this.yaw = this.pitch = this.side = 0;
+    this.yaw = this.pitch = this.side = this.last = 0;
+    this.tipped = false;
     this.sample = this.zero = null;
     clearTimeout(this.timer);
     window.removeEventListener('deviceorientation', this.browser);
@@ -30,7 +33,8 @@ export class Motion {
   center() {
     if (!this.sample) return false;
     this.zero = this.sample;
-    this.yaw = this.pitch = this.side = 0;
+    this.yaw = this.pitch = this.side = this.last = 0;
+    this.tipped = false;
     this.active = true;
     return true;
   }
@@ -57,12 +61,20 @@ export class Motion {
       p = this.config.reduce ? 7 : 22;
     let turn = wrap(heading - this.zero[0]);
     // The two sides meet straight behind the player. From 135 to 225 degrees, keep
-    // the side last reached by turning at a normal tilt, so neither a wobble nor
-    // tipping the phone over vertical swaps it. Elsewhere the nearest side is right.
-    const away = Math.abs(turn);
+    // the side last reached by turning there at a normal tilt, so neither a wobble
+    // nor tipping the phone over vertical swaps it. A lowered phone carries on from
+    // its last angle. Elsewhere the nearest side is right.
+    const away = Math.abs(turn),
+      level = Math.abs(pitch) < Math.PI / 3;
+    if (!level) this.tipped = true;
     if (away > (3 / 4) * Math.PI) {
-      if (this.side && Math.sign(turn) !== this.side) turn += this.side * 2 * Math.PI;
-    } else if (away > (7 / 12) * Math.PI && Math.abs(pitch) < Math.PI / 3) this.side = Math.sign(turn);
+      const keep = level ? this.side : Math.sign(this.last);
+      if (keep && Math.sign(turn) !== keep) turn += keep * 2 * Math.PI;
+    } else if (level && away > (7 / 12) * Math.PI) {
+      this.side = Math.sign(turn);
+      this.tipped = false;
+    } else if (level && away < Math.PI / 4 && !this.tipped) this.side = 0;
+    this.last = turn;
     this.yaw = Math.max(-y * RAD, Math.min(y * RAD, turn * gain));
     this.pitch = Math.max(-p * RAD, Math.min(p * RAD, (pitch - this.zero[1]) * gain));
   };
