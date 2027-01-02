@@ -78,6 +78,25 @@ test('Gyro sweep: tipping over vertical and back always returns to the same side
             }
 });
 
+test('Gyro sweep: the view stays still while the phone tips past vertical', () => {
+  for (const side of [1, -1])
+    for (const grip of [-75, -40, -10, 20])
+      for (let at = 0; at <= 220; at += 20)
+        for (const step of [0.5, 1, 3]) {
+          const put = phone(100, false, grip);
+          go(put, side, 0, at, grip);
+          const before = put(upright(side * at, grip));
+          for (const end of [-130, 130]) {
+            const way = Math.sign(end - grip) * step;
+            for (let p = grip; way > 0 ? p <= end : p >= end; p += way)
+              assert.ok(Math.abs(put(upright(side * at, p)) - before) < 1e-6, [side, grip, at, p, step].join(' '));
+            for (let p = end; way > 0 ? p >= grip : p <= grip; p -= way)
+              assert.ok(Math.abs(put(upright(side * at, p)) - before) < 1e-6, [side, grip, at, p, step, 'back'].join(' '));
+            put(upright(side * at, grip));
+          }
+        }
+});
+
 test('Gyro sweep: wobbling in place never swings the view', () => {
   for (const side of [1, -1])
     for (const pitch of [-10, -40, -65, -80])

@@ -96,7 +96,7 @@ export class Motion {
     const apart = Math.abs(wrap(heading - aim)),
       reversed = apart > Math.PI / 2;
     if (apart < Math.PI / 9) this.held = pitch;
-    if (!reversed) this.rolled = Math.abs(pitch - this.held) < Math.PI / 2 - Math.abs(pitch);
+    if (!reversed) this.rolled = !vertical && Math.abs(pitch - this.held) < Math.PI / 2 - Math.abs(pitch);
     if (!vertical) {
       const behind = (5 / 4) * Math.PI;
       let turn;
